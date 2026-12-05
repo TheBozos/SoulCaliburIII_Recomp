@@ -896,6 +896,112 @@ namespace sc3
             return texture;
         }
 
+        // The backdrop of the character select in 16:9: its sky and the layers far behind with it (Tales of Souls':
+        // a 512 x 512 sky, a second sky layer, cloud strips, all at the same depth). Made for 4:3, it falls short of the sides
+        // once the 16:9 setting widens the view: a black band at one side or both, by how far each sky is placed off centre.
+        // The sky (an A:0xC18 quad, a few triangles across most of the picture's width) gives the zoom that makes it reach
+        // both sides; every far layer of that frame is zoomed by it about the picture's centre, the same in x and y (they keep
+        // their shape and stay together). The zoom found in a frame applies from the next one (the sky is drawn among them).
+        constexpr float kFarQ = 0.004f; // 1 / w: the backdrop's layers (0.0003 .. 0.0016), not the scenery before them
+        float g_backdropZoom = 1.0f, g_backdropNext = 1.0f;
+        uint64_t g_backdropFrame = ~0ull;
+
+        // The VS screen in 16:9: each fighter (body, weapon: every model on its side of the screen) moved out by a sixth of
+        // its body's distance from the centre, so the fighters stand under their names as the 4:3 screen had them (the 16:9
+        // view keeps them where they were, the names spread out with the 2D). Placed by the last frame's models: a model
+        // is its loaded leaf (or its copy, for a fighter against himself); the body the largest on its side; a model
+        // across the centre (within 40 pixels) stays. Each side's shift is taken once, the first frame its body is seen, and
+        // kept for the rest of the VS screen: read again every frame it followed the camera's own drift and the fighters
+        // slid sideways.
+        struct VersusModel
+        {
+            float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+        };
+        std::map<uint32_t, VersusModel> g_versusNow, g_versusBefore;
+        uint64_t g_versusFrame = ~0ull;
+        float g_versusShift[2] = {0.0f, 0.0f};
+        bool g_versusShiftSet[2] = {false, false};
+
+        void widenVersus(uint32_t model, std::vector<GsVertex> &triangles)
+        {
+            if (!versusScreen())
+            {
+                g_versusShiftSet[0] = g_versusShiftSet[1] = false;
+                return;
+            }
+            if (triangles.empty())
+                return;
+            const uint64_t frame = g_state.frames;
+            if (frame != g_versusFrame)
+            {
+                g_versusBefore.swap(g_versusNow);
+                g_versusNow.clear();
+                g_versusFrame = frame;
+            }
+            VersusModel &m = g_versusNow[model];
+            for (const GsVertex &v : triangles)
+                m.x0 = std::min(m.x0, v.x), m.x1 = std::max(m.x1, v.x), m.y0 = std::min(m.y0, v.y), m.y1 = std::max(m.y1, v.y);
+            // Its side by the last frame's whole model; a model not seen then (a weapon whose copy is rebuilt every frame
+            // under another address: it stayed put while its fighter moved, the sword out of his hand) by this draw.
+            const auto self = g_versusBefore.find(model);
+            const VersusModel &seen = self != g_versusBefore.end() ? self->second : m;
+            constexpr float kCentreX = 2048.0f, kAcross = 40.0f;
+            const float centre = (seen.x0 + seen.x1) * 0.5f - kCentreX;
+            if (std::fabs(centre) < kAcross)
+                return;
+            const int side = centre < 0.0f ? 0 : 1;
+            if (!g_versusShiftSet[side])
+            {
+                float body = 0.0f, area = 0.0f;
+                for (const auto &[key, other] : g_versusBefore)
+                {
+                    const float c = (other.x0 + other.x1) * 0.5f - kCentreX, a = (other.x1 - other.x0) * (other.y1 - other.y0);
+                    if ((c < 0.0f) == (centre < 0.0f) && std::fabs(c) >= kAcross && a > area)
+                        area = a, body = c;
+                }
+                if (area <= 0.0f)
+                    return; // no body seen yet on this side: nothing to measure the shift by
+                g_versusShift[side] = body / 6.0f;
+                g_versusShiftSet[side] = true;
+            }
+            const float shift = g_versusShift[side];
+            for (GsVertex &v : triangles)
+                v.x += shift;
+        }
+
+        void widenBackdrop(uint32_t routine, std::vector<GsVertex> &triangles)
+        {
+            // The character select only (scene 0xB, for every mode; 0x7 is the mode menu, 0x8 a fight): an arena's sky is far
+            // too, and zoomed it moved as the camera turned (the zoom read from its quads changed with the view).
+            constexpr uint32_t kCharacterSelect = 0xBu;
+            if (triangles.empty() || !twoD::screenWide() || peek32(addr::Scene) != kCharacterSelect)
+                return;
+            const uint64_t frame = g_state.frames;
+            if (frame != g_backdropFrame)
+            {
+                g_backdropZoom = g_backdropFrame + 1u == frame ? g_backdropNext : 1.0f;
+                g_backdropNext = 1.0f;
+                g_backdropFrame = frame;
+            }
+            constexpr float kCentreX = 2048.0f, kCentreY = 2048.0f, kHalfWidth = 320.0f;
+            float x0 = triangles[0].x, x1 = x0, y0 = triangles[0].y, y1 = y0, q1 = 0.0f;
+            for (const GsVertex &v : triangles)
+                x0 = std::min(x0, v.x), x1 = std::max(x1, v.x), y0 = std::min(y0, v.y), y1 = std::max(y1, v.y), q1 = std::max(q1, v.q);
+            if (q1 >= kFarQ)
+                return;
+            // The sky: across most of the width, a good part of the height, either side of the centre. At most half again
+            // as large (a quad far short of the sides is not a backdrop).
+            if (routine == 0xC18u && triangles.size() <= 48u && x1 - x0 >= 1.5f * kHalfWidth && y1 - y0 >= 96.0f && x0 < kCentreX && x1 > kCentreX)
+                g_backdropNext = std::max(g_backdropNext, std::min(1.5f, std::max({1.0f, kHalfWidth / (kCentreX - x0), kHalfWidth / (x1 - kCentreX)})));
+            if (g_backdropZoom <= 1.0f)
+                return;
+            for (GsVertex &v : triangles)
+            {
+                v.x = kCentreX + (v.x - kCentreX) * g_backdropZoom;
+                v.y = kCentreY + (v.y - kCentreY) * g_backdropZoom;
+            }
+        }
+
         // A part's draw from its vertices as its routine finds them in VU memory (the GIF tag, four quadwords a vertex), under
         // the header and material the game sent last. False: nothing drawn, the reason counted.
         bool drawVertices(uint32_t routine, const Material &part, const Shade &mode, const uint32_t tag[4], const std::vector<In> &in, const PartSource &source, Sc3Draw &draw,
@@ -955,6 +1061,16 @@ namespace sc3
                 ++(s.gameTestKnown ? s.stats.inheritedTest : s.stats.unknownTest);
             static std::vector<GsVertex> triangles;
             toTriangles(prim, *out, triangles);
+            widenBackdrop(routine, triangles);
+            widenVersus(source.object - source.offset, triangles);
+            if (dumping2d() && !triangles.empty())
+            {
+                float x0 = triangles[0].x, x1 = x0, y0 = triangles[0].y, y1 = y0, q0 = triangles[0].q, q1 = q0;
+                for (const GsVertex &v : triangles)
+                    x0 = std::min(x0, v.x), x1 = std::max(x1, v.x), y0 = std::min(y0, v.y), y1 = std::max(y1, v.y), q0 = std::min(q0, v.q), q1 = std::max(q1, v.q);
+                std::fprintf(stderr, "[sc3:2ddump] mesh x %.0f..%.0f y %.0f..%.0f q %.4f..%.4f routine %#x n %zu tex %#llx\n", x0 - 1728.0f, x1 - 1728.0f,
+                             y0 - 1824.0f, y1 - 1824.0f, q0, q1, routine, triangles.size(), static_cast<unsigned long long>(part.tex0));
+            }
             s.stats.triangles += triangles.size() / 3u;
             material.prim.type = GS_PRIM_TRIANGLE;
             toRenderer(material, triangles.data(), static_cast<uint32_t>(triangles.size()), draw.material, draw.vertices);

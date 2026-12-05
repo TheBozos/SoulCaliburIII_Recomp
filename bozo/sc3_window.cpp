@@ -210,6 +210,10 @@ int main(int argc, char **argv)
     game.stop = [&] { host.requestStop(); };
     game.saveState = [&](int slot) { host.requestSave(bozo::app::stateSlotPath(slot)); };
     game.loadState = [&](int slot) { host.requestLoad(bozo::app::stateSlotPath(slot)); };
-    game.framesEnded = [&] { return host.framesEnded(); };
+    game.framesEnded = [&] {
+        // The game's 16:9 setting stretches the picture to 16:9 (the window reads its shape at each present).
+        window.aspect = sc3::twoD::screenWide() ? 16.0f / 9.0f : 4.0f / 3.0f;
+        return host.framesEnded();
+    };
     return bozo::app::runWindow(window, game, &pad);
 }

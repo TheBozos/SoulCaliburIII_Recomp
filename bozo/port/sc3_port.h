@@ -66,7 +66,25 @@ namespace sc3
         void drawMovie(uint8_t *rdram, float x0, float y0, float x1, float y1);
         void shutdown();
     }
-    namespace twoD { void install(Registry &runtime); void shutdown(); }
+    namespace twoD
+    {
+        void install(Registry &runtime);
+        void shutdown();
+        // The game's 16:9 setting (*(ScreenMode) +0x50): the window stretches its picture to 16:9 while it is on.
+        bool screenWide();
+        // The scene the game is in (*(Scene)): 0xB the character select, 0x8 a fight; ~0 before the game runs.
+        uint32_t scene();
+        // 16:9 adjustments, read once from the environment. SC3_WIDE_ZOOM: the 3D (meshes and their effects) zoomed about
+        // the centre in a fight, 1 none (the 16:9 view shows more at the sides: a little zoom brings the fighters back
+        // towards them). SC3_WIDE_2D: the 2D the window stretches to 16:9 brought back towards its own proportions, 0 none,
+        // 1 its 4:3 shape (narrower, its height kept), about the screen's centre so that pieces stay together, a draw against a
+        // side of the screen held against it (the pillars); full-width pictures (backgrounds, fades) stay stretched.
+        float wideZoom();
+        float wide2d();
+        // SC3_2D_DUMP=1: every 2D draw of one frame, two seconds into each scene, written to stderr (its place, size,
+        // texture): what the 16:9 rules for a screen are made from.
+        bool dump2d();
+    }
     namespace meshes { void install(Registry &runtime); void shutdown(); }
     namespace textures { void install(Registry &runtime); void shutdown(); }
     namespace vu0 { void install(Registry &runtime); }
@@ -79,6 +97,9 @@ namespace sc3
         // its number.
         bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number);
         std::shared_ptr<const bozo::render::Texture> fullScreenPicture();
+        // The part of the full-screen film shown, u0 v0 u1 v1 of its picture: its black bands left out, kept in proportion
+        // and centred (the whole picture when there is none).
+        void filmView(float view[4]);
         void shutdown();
         std::string unsaveable();
         void stateLoaded();

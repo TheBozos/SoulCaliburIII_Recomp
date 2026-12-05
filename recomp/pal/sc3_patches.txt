@@ -85,3 +85,16 @@
 # The vblank handler's read of the lines goes to the word its override keeps (sc3_frame.cpp).
 0x12cf68 0x3c021000 0x3c02000f
 0x12cf70 0x34421800 0x3442fff8
+# 16:9 (after El_Patas' widescreen code for SCES-53312): in the game's 16:9 setting the 3D's width scale is 0.75 (4:3 in
+# 16:9; the game had 0.8036 or 0.8286), and the camera's screen distance (0x380: sceVu0ViewScreenMatrix's scrz) is scaled by
+# the float the port keeps at 0x000FFFE8 (sc3_frame.cpp, SC3_WIDE_ZOOM: 1 none): the game frames the scene closer itself,
+# its effects with it. Both 16:9 branches (0x3DD8 == 1 or not) become: f1 *= 0.75; *(s1 + 0x380) *= zoom; to 0x12A158.
+0x12a100 0x14640007 0x3c013f40
+0x12a104 0x00000000 0x44810000
+0x12a108 0x3c013f54 0x46000842
+0x12a10c 0x3421279a 0x3c010010
+0x12a110 0x44810000 0xc422ffe8
+0x12a114 0x10000010 0xc6230380
+0x12a118 0x46000842 0x460218c2
+0x12a11c 0x00000000 0x1000000e
+0x12a120 0x3c013f4d 0xe6230380

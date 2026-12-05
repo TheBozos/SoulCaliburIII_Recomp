@@ -90,6 +90,58 @@ namespace sc3::movies
             std::vector<uint8_t> rgba;
         };
 
+        // The full-screen film's black bands: the rows dark in every picture shown since the film began (an all-dark
+        // picture, a fade, tells nothing). The film is shown without them, enlarged in proportion about its centre, its
+        // sides cut (which also hides the shaking columns at the left edge of the films' pictures).
+        struct FilmBands
+        {
+            uint32_t width = 0, height = 0, top = 0, bottom = 0; // bottom: past the last lit row
+            bool lit = false;
+
+            void see(const std::vector<uint32_t> &rgba, uint32_t w, uint32_t h)
+            {
+                if (w != width || h != height)
+                    *this = FilmBands{}, width = w, height = h;
+                if (rgba.size() < static_cast<size_t>(w) * h)
+                    return;
+                const auto rowLit = [&](uint32_t y)
+                {
+                    const uint32_t *row = rgba.data() + static_cast<size_t>(y) * w;
+                    for (uint32_t x = 0; x < w; ++x)
+                        if ((row[x] & 0xFFu) > 40u || ((row[x] >> 8) & 0xFFu) > 40u || ((row[x] >> 16) & 0xFFu) > 40u)
+                            return true;
+                    return false;
+                };
+                uint32_t first = 0;
+                while (first < h && !rowLit(first))
+                    ++first;
+                if (first == h)
+                    return;
+                uint32_t end = h;
+                while (end > first && !rowLit(end - 1u))
+                    --end;
+                if (!lit)
+                    top = first, bottom = end, lit = true;
+                else
+                    top = std::min(top, first), bottom = std::max(bottom, end);
+            }
+
+            // u0 v0 u1 v1; only bands of at most 15 % in all are left out (a title lit in a strip stays whole).
+            void view(float out[4]) const
+            {
+                out[0] = 0.0f, out[1] = 0.0f, out[2] = 1.0f, out[3] = 1.0f;
+                if (!lit || bottom <= top || height == 0u || static_cast<float>(bottom - top) < static_cast<float>(height) * 0.85f)
+                    return;
+                out[1] = static_cast<float>(top) / static_cast<float>(height);
+                out[3] = static_cast<float>(bottom) / static_cast<float>(height);
+                const float half = 0.5f * (out[3] - out[1]);
+                out[0] = 0.5f - half;
+                out[2] = 0.5f + half;
+            }
+        };
+        std::mutex g_filmMutex;
+        FilmBands g_film;
+
         class SfdPlayer
         {
         public:
@@ -117,6 +169,10 @@ namespace sc3::movies
                 m_size = entry[1];
                 m_file = file;
                 m_loop = loop;
+                {
+                    std::lock_guard<std::mutex> lock(g_filmMutex);
+                    g_film = FilmBands{};
+                }
                 m_thread = std::thread([this] { decode(); });
                 return true;
             }
@@ -279,8 +335,17 @@ namespace sc3::movies
                 screen.originY = 0.0f;
                 screen.width = static_cast<float>(picture->width);
                 screen.height = static_cast<float>(picture->height);
+                // The picture enlarged past the screen so that its part in view (FilmBands) fills it, as the frame draws it.
+                float view[4];
+                {
+                    std::lock_guard<std::mutex> lock(g_filmMutex);
+                    g_film.see(picture->rgba, picture->width, picture->height);
+                    g_film.view(view);
+                }
+                const float zoomX = 1.0f / (view[2] - view[0]), zoomY = 1.0f / (view[3] - view[1]);
                 m_picture = picture;
-                renderer.setBackdrop(std::move(picture), screen, 0.0f, 0.0f, screen.width, screen.height, true);
+                renderer.setBackdrop(std::move(picture), screen, -view[0] * zoomX * screen.width, -view[1] * zoomY * screen.height,
+                                     zoomX * screen.width, zoomY * screen.height, true);
                 m_backdropShown = true;
                 m_backdropNumber = m_number;
             }
@@ -750,6 +815,15 @@ namespace sc3::movies
             return "a movie is playing";
 #endif
         return {};
+    }
+
+    void filmView(float view[4])
+    {
+        view[0] = 0.0f, view[1] = 0.0f, view[2] = 1.0f, view[3] = 1.0f;
+#ifdef SC3_HAVE_FFMPEG
+        std::lock_guard<std::mutex> lock(g_filmMutex);
+        g_film.view(view);
+#endif
     }
 
     std::shared_ptr<const bozo::render::Texture> fullScreenPicture()
