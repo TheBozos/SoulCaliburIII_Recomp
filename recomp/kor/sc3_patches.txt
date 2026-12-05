@@ -85,3 +85,6 @@
 # The vblank handler's read of the lines goes to the word its override keeps (sc3_frame.cpp).
 0x12cf28 0x3c021000 0x3c02000f
 0x12cf30 0x34421800 0x3442fff8
+# 16:9 (El_Patas' code for SCES-53312, carried to SCKA-20059 by the region map): the 3D's width scale in the game's 16:9 setting, 0.8036 to 0.75.
+0x12a0e0 0x3c013f4d 0x3c013f40
+0x12a0e4 0x3421b9cc 0x34210000

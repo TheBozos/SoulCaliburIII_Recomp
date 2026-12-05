@@ -19,6 +19,8 @@ namespace sc3::frame
         constexpr uint32_t kFieldWord = 0x000FFFF0u;
         // And the handler's read of the lines.
         constexpr uint32_t kVblankLinesWord = 0x000FFFF8u;
+        // And the camera's zoom in 16:9 (recomp/pal/sc3_patches.txt scales the screen distance by it): 1 none.
+        constexpr uint32_t kCameraZoomWord = 0x000FFFE8u;
 
         bool g_frameOpen = false;
         bozo::app::FramePacer g_pacer;
@@ -57,6 +59,7 @@ namespace sc3::frame
         {
             noteField(rdram, runtime);
             put<uint32_t>(rdram, kVblankLinesWord, clock::lines(runtime, ctx));
+            put<float>(rdram, kCameraZoomWord, draw::cameraZoom());
             fn::VblankHandler(rdram, ctx, runtime);
         }
 

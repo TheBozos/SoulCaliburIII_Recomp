@@ -95,7 +95,13 @@ namespace sc3
             std::vector<bozo::render::Vertex> vertices;
             std::shared_ptr<const bozo::render::Texture> texture;
             bool secondContext = false;
+            float offset[2] = {0.0f, 0.0f}; // the screen origin's move when the part was made (see asDraw)
         };
+
+        // The origin's move as the game last set it while making its parts (the screen origin's, see screenOffset).
+        float g_submitOffset[2] = {0.0f, 0.0f};
+        // Frames since the weapon select moved the screen origin to -160 -94 for its weapon (see screenOffset).
+        uint32_t g_weaponAgo = 1000u;
 
         struct Leaf
         {
@@ -896,6 +902,242 @@ namespace sc3
             return texture;
         }
 
+        // The backdrop of the character select in 16:9: its sky and the layers far behind with it (Tales of Souls':
+        // a 512 x 512 sky, a second sky layer, cloud strips, all at the same depth). Made for 4:3, it falls short of the sides
+        // once the 16:9 setting widens the view: a black band at one side or both, by how far each sky is placed off centre.
+        // The sky (an A:0xC18 quad, a few triangles across most of the picture's width) gives the zoom that makes it reach
+        // both sides; every far layer of that frame is zoomed by it about the picture's centre, the same in x and y (they keep
+        // their shape and stay together). The zoom found in a frame applies from the next one (the sky is drawn among them).
+        constexpr float kFarQ = 0.004f; // 1 / w: the backdrop's layers (0.0003 .. 0.0016), not the scenery before them
+        float g_backdropZoom = 1.0f, g_backdropNext = 1.0f, g_backdropHeld = 1.0f;
+        uint64_t g_backdropFrame = ~0ull;
+        // The last frame a fighter was drawn (its body's routines, 0x1388, 0x1AB8, 0x1F00): the character select shows
+        // one or two; the arena select (the same scene) shows an arena's preview and none. Its scenery is drawn by many
+        // routines, far and near (0xD8, 0x2B0, 0x768, 0x1730...), and some arenas have no near part a test could count on.
+        // A fighter that loads (its fog growing) is not drawn for a second or two: the select stays the character select
+        // for 4 s without one. An arena's scenery routines that the character select never uses (0xD8, 0x1D28, 0xF68)
+        // tell an arena at once (not 0x768: some fighters' effects use it, and the backdrop's zoom stopped with them).
+        uint64_t g_fighterFrame = 0, g_arenaFrame = 0;
+        bool fighterShown()
+        {
+            const uint64_t now = g_state.frames;
+            if (g_arenaFrame != 0u && now - g_arenaFrame <= 30u)
+                return false;
+            return g_fighterFrame != 0u && now - g_fighterFrame <= 240u;
+        }
+
+        // The VS screen in 16:9: each fighter (body, weapon: every model on its side of the screen) moved out by a sixth of
+        // its body's distance from the centre, so the fighters stand under their names as the 4:3 screen had them (the 16:9
+        // view keeps them where they were, the names spread out with the 2D). Placed by the last frame's models: a model
+        // is its loaded leaf (or its copy, for a fighter against himself); the body the largest on its side; a model
+        // across the centre (within 40 pixels) stays. Each side's shift is taken once, the first frame its body is seen, and
+        // kept for the rest of the VS screen: read again every frame it followed the camera's own drift and the fighters
+        // slid sideways.
+        struct VersusModel
+        {
+            float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+            double sumX = 0.0; // its vertices' x, summed (the character select: where most of it is)
+            uint32_t vertices = 0;
+            float meanX() const { return vertices != 0u ? static_cast<float>(sumX / vertices) : (x0 + x1) * 0.5f; }
+        };
+        std::map<uint32_t, VersusModel> g_versusNow, g_versusBefore;
+        uint64_t g_versusFrame = ~0ull;
+        float g_versusShift[2] = {0.0f, 0.0f};
+        bool g_versusShiftSet[2] = {false, false};
+
+        void widenVersus(uint32_t model, std::vector<GsVertex> &triangles)
+        {
+            if (!versusScreen())
+            {
+                g_versusShiftSet[0] = g_versusShiftSet[1] = false;
+                return;
+            }
+            if (triangles.empty())
+                return;
+            const uint64_t frame = g_state.frames;
+            if (frame != g_versusFrame)
+            {
+                g_versusBefore.swap(g_versusNow);
+                g_versusNow.clear();
+                g_versusFrame = frame;
+            }
+            VersusModel &m = g_versusNow[model];
+            for (const GsVertex &v : triangles)
+                m.x0 = std::min(m.x0, v.x), m.x1 = std::max(m.x1, v.x), m.y0 = std::min(m.y0, v.y), m.y1 = std::max(m.y1, v.y);
+            // Its side by the last frame's whole model; a model not seen then (a weapon whose copy is rebuilt every frame
+            // under another address: it stayed put while its fighter moved, the sword out of his hand) by this draw.
+            const auto self = g_versusBefore.find(model);
+            const VersusModel &seen = self != g_versusBefore.end() ? self->second : m;
+            constexpr float kCentreX = 2048.0f, kAcross = 40.0f;
+            const float centre = (seen.x0 + seen.x1) * 0.5f - kCentreX;
+            if (std::fabs(centre) < kAcross)
+                return;
+            const int side = centre < 0.0f ? 0 : 1;
+            // A set amount out, the same on both sides (kVersusOut, about what a sixth of a fighter's middle gave). Measured
+            // per side from the largest model (a sixth of its box's middle), the two differed with the pose (Siegfried's
+            // feathers), and with no body seen yet the move was not made at all: now and then a fighter stood unmoved.
+            constexpr float kVersusOut = 20.0f;
+            g_versusShift[side] = side == 0 ? -kVersusOut : kVersusOut;
+            g_versusShiftSet[side] = true;
+            const float shift = g_versusShift[side];
+            for (GsVertex &v : triangles)
+                v.x += shift;
+        }
+
+        // The character select in 16:9 (scene 0xB, not an arena's preview): each fighter (a model drawn near: 1 / w 0.1 and
+        // more, not the sky, the clouds nor the frame's ornament) moved out from the centre, to its side (the game places
+        // them for its own 16:9 width; at 0.75 they stood too near the middle).
+        constexpr float kSelectOut = 40.0f; // pixels of the 4:3 screen's 640
+        std::map<uint32_t, VersusModel> g_selectNow, g_selectBefore;
+        std::map<uint32_t, int> g_selectSide; // each model's side, -1 left, 1 right
+        uint64_t g_selectFrame = ~0ull;
+
+        void widenSelect(uint32_t model, std::vector<GsVertex> &triangles)
+        {
+            constexpr uint32_t kCharacterSelect = 0xBu;
+            if (!twoD::screenWide() || peek32(addr::Scene) != kCharacterSelect || !fighterShown())
+            {
+                g_selectSide.clear();
+                return;
+            }
+            if (triangles.empty())
+                return;
+            float q0 = triangles[0].q;
+            for (const GsVertex &v : triangles)
+                q0 = std::min(q0, v.q);
+            if (q0 < 0.1f)
+                return;
+            const uint64_t frame = g_state.frames;
+            if (frame != g_selectFrame)
+            {
+                g_selectBefore.swap(g_selectNow);
+                g_selectNow.clear();
+                g_selectFrame = frame;
+                for (auto it = g_selectSide.begin(); it != g_selectSide.end();)
+                    it = g_selectBefore.count(it->first) != 0u ? std::next(it) : g_selectSide.erase(it);
+            }
+            VersusModel &m = g_selectNow[model];
+            for (const GsVertex &v : triangles)
+            {
+                m.x0 = std::min(m.x0, v.x), m.x1 = std::max(m.x1, v.x), m.y0 = std::min(m.y0, v.y), m.y1 = std::max(m.y1, v.y);
+                m.sumX += v.x, ++m.vertices;
+            }
+            const auto self = g_selectBefore.find(model);
+            const VersusModel &seen = self != g_selectBefore.end() ? self->second : m;
+            constexpr float kCentreX = 2048.0f;
+            // Where most of it is (its vertices' mean), not its box's middle: a close-up's cape or sword reaching over the
+            // centre line moved its box's middle to the other side, and the fighter jumped from side to side (Raphael).
+            const float centre = seen.meanX() - kCentreX;
+            // Its owner: the fighter's body it belongs to. A body is a model with many vertices (two fifths of the most
+            // and more, the frame before); any other (a weapon, a cape, a held piece) belongs to the body loaded nearest to
+            // it in memory (a fighter's body and weapon are loaded together: Siegfried's 0xdd8800 and 0xf0e800, Tira's
+            // 0x12f8800 and 0x1444000). By their boxes (the largest overlapping, then the one overlapping most), with two
+            // fighters a long sword reaching the other's box was given to the other one, and a body to its own sword
+            // (larger as a box): Siegfried went to the right, apart from his sword, and Tira to the middle.
+            uint32_t most = 0u;
+            for (const auto &[key, other] : g_selectBefore)
+                most = std::max(most, other.vertices);
+            const auto isBody = [&](const VersusModel &other) { return other.vertices * 5u >= most * 2u; };
+            const VersusModel *owner = nullptr;
+            uint32_t ownerKey = model;
+            // A model new this frame (a fighter just come): by its own side until the next frame. Its first parts, few,
+            // were no body and went with the other fighter's (the first frame of a fighter's coming, part of him moved to
+            // the other side: Zasalamel came half on the left).
+            if (self != g_selectBefore.end() && !isBody(seen))
+            {
+                uint32_t gap = ~0u;
+                for (const auto &[key, other] : g_selectBefore)
+                    if (key != model && isBody(other))
+                        if (const uint32_t g = key > model ? key - model : model - key; g < gap)
+                            gap = g, owner = &other, ownerKey = key;
+            }
+            const auto sideOf = [&](uint32_t key, float middle) {
+                // The side it was on, until it is well over on the other (60 pixels): a body near the centre line (a
+                // close-up) would go from one side to the other from frame to frame.
+                const auto known = g_selectSide.find(key);
+                if (known != g_selectSide.end() && middle * static_cast<float>(known->second) > -60.0f)
+                    return known->second;
+                return middle < 0.0f ? -1 : 1;
+            };
+            const int side = owner != nullptr && ownerKey != model ? sideOf(ownerKey, owner->meanX() - kCentreX)
+                                                                   : sideOf(model, centre);
+            g_selectSide[model] = side;
+            // A set amount out (kSelectOut), the same for all of a fighter's models.
+            const float shift = static_cast<float>(side) * kSelectOut;
+            for (GsVertex &v : triangles)
+                v.x += shift;
+        }
+
+        void widenBackdrop(uint32_t routine, std::vector<GsVertex> &triangles)
+        {
+            // The character select only (scene 0xB, for every mode; 0x7 is the mode menu, 0x8 a fight): an arena's sky is far
+            // too, and zoomed it moved as the camera turned (the zoom read from its quads changed with the view).
+            constexpr uint32_t kCharacterSelect = 0xBu;
+            if (!twoD::screenWide() || peek32(addr::Scene) != kCharacterSelect)
+            {
+                g_backdropHeld = 1.0f;
+                return;
+            }
+            if (triangles.empty())
+                return;
+            const uint64_t frame = g_state.frames;
+            if (frame != g_backdropFrame)
+            {
+                // The zoom the backdrop needed, kept at the largest seen on this screen: read again each frame from the
+                // sky and its clouds (they drift, a layer's edge came and went), it changed from frame to frame and a frame
+                // without the sky had none: the backdrop zoomed in and out now and then.
+                // Measured only while a fighter is drawn (not an arena's preview).
+                if (g_backdropFrame + 1u == frame && g_fighterFrame != 0u && frame - g_fighterFrame <= 30u)
+                    g_backdropHeld = std::max(g_backdropHeld, g_backdropNext);
+                g_backdropZoom = g_backdropHeld;
+                g_backdropNext = 1.0f;
+                g_backdropFrame = frame;
+            }
+            constexpr float kCentreX = 2048.0f, kCentreY = 2048.0f, kHalfWidth = 320.0f;
+            float x0 = triangles[0].x, x1 = x0, y0 = triangles[0].y, y1 = y0, q1 = 0.0f;
+            for (const GsVertex &v : triangles)
+                x0 = std::min(x0, v.x), x1 = std::max(x1, v.x), y0 = std::min(y0, v.y), y1 = std::max(y1, v.y), q1 = std::max(q1, v.q);
+            // A fighter: anything drawn near (1 / w 0.1 and more) that is not an arena's (some fighters, Olcadan, draw
+            // with none of the usual body routines, 0x1388, 0x1AB8, 0x1F00: the backdrop's zoom stopped with them).
+            if (q1 >= 0.1f && routine != 0xD8u && routine != 0x1D28u && routine != 0xF68u)
+                g_fighterFrame = frame;
+            if (routine == 0xD8u || routine == 0x1D28u || routine == 0xF68u)
+                g_arenaFrame = frame;
+            if (q1 >= kFarQ)
+                return;
+            // An arena's preview (no fighter drawn in the last 30 frames): left as the game projects it. Zoomed in its far
+            // layers and not its nearer scenery, by a zoom read again each frame from a sky the camera turns, the preview
+            // jumped from one zoom to another, its sun moved and its scenery flickered or was cut.
+            if (!fighterShown())
+                return;
+            // The sky: across most of the width, a good part of the height, either side of the centre. At most half again
+            // as large (a quad far short of the sides is not a backdrop).
+            const bool across = x1 - x0 >= 1.5f * kHalfWidth && y1 - y0 >= 96.0f && x0 < kCentreX && x1 > kCentreX;
+            if (routine == 0xC18u && triangles.size() <= 48u && across)
+                g_backdropNext = std::max(g_backdropNext, std::min(1.5f, std::max({1.0f, kHalfWidth / (kCentreX - x0), kHalfWidth / (x1 - kCentreX)})));
+            // Its other far layers (the Legend of Souls' clouds, other routines): a side within 30 pixels of the screen's
+            // brought to it too (their right side stopped at x 626 and left a thin moving line there); a side further in
+            // is where the layer ends.
+            else if (triangles.size() <= 96u && across)
+            {
+                constexpr float kNear = 30.0f;
+                const float left = x0 - (kCentreX - kHalfWidth), right = (kCentreX + kHalfWidth) - x1;
+                float zoom = 1.0f;
+                if (left > 0.0f && left < kNear)
+                    zoom = std::max(zoom, kHalfWidth / (kCentreX - x0));
+                if (right > 0.0f && right < kNear)
+                    zoom = std::max(zoom, kHalfWidth / (x1 - kCentreX));
+                g_backdropNext = std::max(g_backdropNext, std::min(1.5f, zoom));
+            }
+            if (g_backdropZoom <= 1.0f)
+                return;
+            for (GsVertex &v : triangles)
+            {
+                v.x = kCentreX + (v.x - kCentreX) * g_backdropZoom;
+                v.y = kCentreY + (v.y - kCentreY) * g_backdropZoom;
+            }
+        }
+
         // A part's draw from its vertices as its routine finds them in VU memory (the GIF tag, four quadwords a vertex), under
         // the header and material the game sent last. False: nothing drawn, the reason counted.
         bool drawVertices(uint32_t routine, const Material &part, const Shade &mode, const uint32_t tag[4], const std::vector<In> &in, const PartSource &source, Sc3Draw &draw,
@@ -955,11 +1197,23 @@ namespace sc3
                 ++(s.gameTestKnown ? s.stats.inheritedTest : s.stats.unknownTest);
             static std::vector<GsVertex> triangles;
             toTriangles(prim, *out, triangles);
+            widenBackdrop(routine, triangles);
+            widenVersus(source.object - source.offset, triangles);
+            widenSelect(source.object - source.offset, triangles);
+            if (dumping2d() && !triangles.empty())
+            {
+                float x0 = triangles[0].x, x1 = x0, y0 = triangles[0].y, y1 = y0, q0 = triangles[0].q, q1 = q0;
+                for (const GsVertex &v : triangles)
+                    x0 = std::min(x0, v.x), x1 = std::max(x1, v.x), y0 = std::min(y0, v.y), y1 = std::max(y1, v.y), q0 = std::min(q0, v.q), q1 = std::max(q1, v.q);
+                std::fprintf(stderr, "[sc3:2ddump] mesh x %.0f..%.0f y %.0f..%.0f q %.4f..%.4f routine %#x n %zu tex %#llx\n", x0 - 1728.0f, x1 - 1728.0f,
+                             y0 - 1824.0f, y1 - 1824.0f, q0, q1, routine, triangles.size(), static_cast<unsigned long long>(part.tex0));
+            }
             s.stats.triangles += triangles.size() / 3u;
             material.prim.type = GS_PRIM_TRIANGLE;
             toRenderer(material, triangles.data(), static_cast<uint32_t>(triangles.size()), draw.material, draw.vertices);
             draw.texture = material.texture;
             draw.secondContext = material.prim.ctxt;
+            draw.offset[0] = g_submitOffset[0], draw.offset[1] = g_submitOffset[1];
             draw.material.fogColour = fogColour();
             static const uint64_t dumpFrame = std::getenv("SC3_MESH_DUMP") ? std::strtoull(std::getenv("SC3_MESH_DUMP"), nullptr, 10) : ~0ull;
             if (s.frames == dumpFrame && !draw.vertices.empty())
@@ -1561,6 +1815,8 @@ namespace sc3
         // XYOFFSET_1 where 0x12CB40 links it (mode > 0 with bit 0: the VIF1 list, with bit 0x4000 the GIF list too), as a
         // move of the screen origin's (0x6C00, 0x7200) for the context 1 parts played after it.
         float g_offset[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        // The same move given to the 2D (ScreenOffset with 0x4000), where the frame's playback is.
+        float g_gifOffset[2] = {0.0f, 0.0f};
 
         void setOffset(float x, float y)
         {
@@ -1576,11 +1832,20 @@ namespace sc3
             fn::ScreenOffset(rdram, ctx, runtime);
             if (mode <= 0 || (mode & 1) == 0)
                 return;
+            if (x == -160.0f && y == -94.0f)
+                g_weaponAgo = 0;
+            g_submitOffset[0] = x, g_submitOffset[1] = y;
             ot::appendVif(rdram, [x, y](bozo::render::Renderer &) { setOffset(x, y); });
             if ((mode & 0x4000) != 0)
-                ot::appendGif(rdram, [x, y](bozo::render::Renderer &) { setOffset(x, y); });
+                ot::appendGif(rdram, [x, y](bozo::render::Renderer &) {
+                    setOffset(x, y);
+                    g_gifOffset[0] = x, g_gifOffset[1] = y;
+                });
         }
 
+        // A part is played with the screen origin as the game had it when the part was made, kept with it: one whose
+        // packet is sent after the origin was put back would be played unmoved (the weapon select's weapon, moved left:
+        // its glowing pieces, Irkalla's pink arc, Soul Edge's eye, stayed in the middle).
         ot::Draw asDraw(Sc3Draw &&part)
         {
             auto held = std::make_shared<Sc3Draw>(std::move(part));
@@ -1589,7 +1854,8 @@ namespace sc3
                 if (held->vertices.empty())
                     return;
                 held->material.depthWrite = !held->secondContext && !g_depthMasked;
-                const float *matrix = held->secondContext ? kIdentity : g_offset;
+                float own[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, held->offset[0], held->offset[1], 0, 1};
+                const float *matrix = held->secondContext ? kIdentity : own;
                 if (held->texture)
                     renderer.draw(held->material, matrix, held->vertices.data(), static_cast<uint32_t>(held->vertices.size()), held->texture);
                 else
@@ -1813,8 +2079,11 @@ namespace sc3
 
     void meshes::frameStart()
     {
+        if (g_weaponAgo < 1000u)
+            ++g_weaponAgo;
         g_depthMasked = false;
         setOffset(0.0f, 0.0f);
+        g_gifOffset[0] = g_gifOffset[1] = 0.0f;
     }
 
     // Where an EE address of a model the mesh side found is in ROOT.OLK: a copy the game made of a loaded leaf's model
@@ -1920,6 +2189,42 @@ namespace sc3
             s.unflushed.clear();
             s.pendingDraws.clear();
         }
+    }
+
+    float meshes::selectShift(float centreX, bool ownSide)
+    {
+        constexpr float kCentreX = 2048.0f;
+        // A fighter's smoke (ownSide) even before any fighter is drawn: the first fighter's, on coming to the screen
+        // (left in the middle, it moved over once he was drawn).
+        if (!twoD::screenWide() || peek32(addr::Scene) != 0xBu || (!ownSide && !fighterShown()))
+            return 0.0f;
+        // The side of the fighter it belongs to: the model drawn the frame before it lies on (an effect or a weapon's
+        // glow by its own middle went the other way when it reached over the centre line, apart from its fighter); on
+        // none, its own side (the second fighter's smoke, before the fighter is drawn: given to the first, the nearest,
+        // it went left of where the fighter then came, and moved over as he did).
+        float gap = 0.5f;
+        int side = centreX < kCentreX ? -1 : 1;
+        for (const auto &[key, model] : g_selectBefore)
+        {
+            if (ownSide)
+                break;
+            const float g = std::max({0.0f, model.x0 - centreX, centreX - model.x1});
+            if (g < gap)
+            {
+                gap = g;
+                const auto known = g_selectSide.find(key);
+                side = known != g_selectSide.end() ? known->second : model.meanX() < kCentreX ? -1 : 1;
+            }
+        }
+        return static_cast<float>(side) * kSelectOut;
+    }
+
+    bool meshes::weaponShown() { return g_weaponAgo <= 3u; }
+
+    void meshes::gifOffset(float &x, float &y)
+    {
+        x = g_gifOffset[0];
+        y = g_gifOffset[1];
     }
 
     void meshes::shutdown()

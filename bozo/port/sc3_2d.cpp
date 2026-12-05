@@ -2932,6 +2932,7 @@ namespace sc3
                 m.prim.abe = d.abe;
                 m.alpha = d.alpha;
                 m.test = d.test;
+                m.sceneSpace = true; // placed in the 3D scene: zoomed with the meshes in 16:9, never brought back as 2D
                 drawKeyed(key, m, d.vertices.data(), static_cast<uint32_t>(d.vertices.size()));
             }
         }
@@ -3549,6 +3550,22 @@ namespace sc3
             return f;
         }
 
+        // The game's 16:9 setting, as the screen objects' width correction reads it (*(*(0x469230) + 0x50)). With the port's
+        // own 2D correction on (SC3_WIDE_2D, the window bringing the 2D back to its 4:3 shape), not at the character, weapon
+        // and arena select (scene 0xB), the mission select (0x2F) nor the logos at start-up (0x1D, ADX's square came out
+        // narrow): the game's narrowing on top of it made their portraits
+        // and pictures a fifth too narrow (40 wide where they are 50, 46.7 apart where 58). Left out, they are as on a 4:3
+        // screen.
+        bool objectsAspect()
+        {
+            if (peek32(peek32(addr::ScreenMode) + 0x50u) == 0u)
+                return false;
+            if (twoD::wide2d() <= 0.0f)
+                return true;
+            const uint32_t scene = peek32(addr::Scene);
+            return scene != 0xBu && scene != 0x2Fu && scene != 0x1Du;
+        }
+
         // 0x110258's order: ACC = the rows times x, y, z, then vf3 = ACC + vf31.
         Vec screenPointLast(const Vu0 &vu, Vec p)
         {
@@ -3580,7 +3597,7 @@ namespace sc3
             for (int i = 10; i <= 13; ++i)
                 vf[i] = put(vf[i], ps2_vsub(vf[i], vf[i]), 8u);
             const bool wideFlag = (peek8(item + 0x1Fu) & 0x80u) != 0u;
-            const bool aspect = peek32(peek32(addr::ScreenMode) + 0x50u) != 0u;
+            const bool aspect = objectsAspect();
             for (uint32_t n = 0; n < count; ++n, e += 0x50u)
             {
                 if (peek8(e + 0x4Cu) == 0u)
@@ -3702,8 +3719,12 @@ namespace sc3
             Vec *vf = vu.vf;
             screenView(vu, view, kView2dMatrix);
             const bool wideFlag = (peek8(item + 0x1Fu) & 0x80u) != 0u;
-            const bool aspect = peek32(peek32(addr::ScreenMode) + 0x50u) != 0u;
-            const bool corrected = wideFlag ? !aspect : aspect;
+            const bool aspect = objectsAspect();
+            // The gallery (scene 0x1F) lays out all its 2D narrowed by the game's factor (its words, shadows and glow by its own
+            // code), the sprites too: each one corrected alike, a picture zoomed in (marked wide) as well, so that one
+            // correction of the port's brings it all back to 4:3 (the zoomed picture changed shape between its sizes).
+            const bool gallery = peek32(addr::Scene) == 0x1Fu && aspect;
+            const bool corrected = gallery ? true : wideFlag ? !aspect : aspect;
             for (uint32_t n = 0; n < count; ++n, e += 0x50u)
             {
                 if (peek8(e + 0x4Cu) == 0u)
@@ -3755,7 +3776,7 @@ namespace sc3
                 if (fix)
                 {
                     const Vec a = loadVec(addr::ScreenSpriteAspect);
-                    const Vec factor = lane(a, wideFlag ? 3 : 2);
+                    const Vec factor = lane(a, wideFlag && !gallery ? 3 : 2);
                     if ((flags & 0x80u) != 0u)
                         v3 = put(v3, ps2_vsub(v3, lane(a, 0)), 1u);
                     v6 = put(v6, ps2_vmul(v6, factor), 1u);
@@ -4309,6 +4330,56 @@ namespace sc3
     {
         if (g_state.ready)
             cdReadAfter(rdram, ctx, runtime);
+    }
+
+    bool twoD::screenWide()
+    {
+        if (!g_state.ready || g_state.rdram == nullptr)
+            return false;
+        // The start-up screens, before the save (and its setting) is read (scenes 0x0, 0x1, the memory card's 0x22 and
+        // 0x23): in 16:9, whatever the setting turns out to be (in 4:3 they sat between bars of another black).
+        const uint32_t scene = peek32(addr::Scene);
+        if (scene <= 0x1u || scene == 0x22u || scene == 0x23u)
+            return true;
+        const uint32_t mode = peek32(addr::ScreenMode);
+        return mode != 0u && peek32(mode + 0x50u) != 0u;
+    }
+
+    uint32_t twoD::scene()
+    {
+        if (!g_state.ready || g_state.rdram == nullptr)
+            return ~0u;
+        return peek32(addr::Scene);
+    }
+
+    namespace
+    {
+        float wideSetting(const char *name, float fallback, float low, float high)
+        {
+            const char *text = std::getenv(name);
+            if (!text || !*text)
+                return fallback;
+            const float value = std::strtof(text, nullptr);
+            return value >= low && value <= high ? value : fallback;
+        }
+    }
+
+    float twoD::wideZoom()
+    {
+        static const float zoom = wideSetting("SC3_WIDE_ZOOM", 1.0f, 1.0f, 4.0f / 3.0f);
+        return zoom;
+    }
+
+    float twoD::wide2d()
+    {
+        static const float amount = wideSetting("SC3_WIDE_2D", 0.0f, 0.0f, 1.0f);
+        return amount;
+    }
+
+    bool twoD::dump2d()
+    {
+        static const bool on = wideSetting("SC3_2D_DUMP", 0.0f, 0.0f, 1.0f) >= 0.5f;
+        return on;
     }
 
     void twoD::setMoviePictures(MoviePicture pictures) { g_state.moviePictures = pictures; }

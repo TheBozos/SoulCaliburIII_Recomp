@@ -88,7 +88,18 @@ namespace sc3
             int8_t frameSource = -1;
             uint16_t sourceWidth = 0, sourceHeight = 0;
             bool dropped = false; // its page is not in the packs: linked as built, nothing drawn
+            bool sceneSpace = false; // projected from the 3D scene (an effect), not 2D laid out on the screen
         };
+
+        // 16:9 (twoD::wide2d): the 2D's proportions brought back, changed in place, nothing when the game is in 4:3.
+        // The camera's zoom the game applies in 16:9 (recomp/pal/sc3_patches.txt): SC3_WIDE_ZOOM in a fight once the bars are
+        // on (eased), else 1.
+        float cameraZoom();
+        void wide2d(GsVertex *vertices, size_t count, bool textured, uint64_t texture);
+        // SC3_2D_DUMP's frames (two seconds, ten and thirty into a scene): the meshes write theirs too.
+        bool dumping2d();
+        // The VS screen in 16:9: the fighters are moved out towards the sides (sc3_meshes.cpp).
+        bool versusScreen();
 
         // A builder's batches, kept by a key until the game's link call says where they go (or discard).
         void drawKeyed(uint64_t key, const GsMaterial &material, const GsVertex *vertices, uint32_t count);
@@ -96,6 +107,8 @@ namespace sc3
         void releaseKeyed();
         // The key's batches as one draw of the ordering table (taken: the key is free again).
         ot::Draw takeKeyed(uint64_t key);
+        // What the frame's ordering table put off to its end (the gallery's help band, over the wall and the picture).
+        void drawLate(bozo::render::Renderer &renderer);
         // ZBUF_2's ZMSK where the game's lists set it (0x13AB70), for the context 2 draws played after it; unmasked at a
         // frame's start, as 0x12DB20's set-up packet leaves it.
         void setSecondDepthMasked(bool masked);

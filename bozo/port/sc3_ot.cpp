@@ -267,15 +267,20 @@ namespace sc3::ot
         m.blend = bozo::render::Material::Blend::Opaque;
         m.depthTest = false;
         m.depthWrite = false;
-        const float du = 0.5f / static_cast<float>(picture->width), dv = 0.5f / static_cast<float>(picture->height);
+        // The part of the film shown (its bands left out, movies::filmView), as the backdrop under the frame shows it.
+        float view[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+        movies::filmView(view);
+        const float u0 = view[0], v0 = view[1], u1 = view[2], v1 = view[3];
         bozo::render::Vertex v[6];
         const float corners[6][2] = {{0, 0}, {1, 0}, {0, 1}, {1, 0}, {1, 1}, {0, 1}};
         for (int i = 0; i < 6; ++i)
         {
-            v[i].x = rect[corners[i][0] != 0.0f ? 2 : 0];
-            v[i].y = rect[corners[i][1] != 0.0f ? 3 : 1];
-            v[i].u = corners[i][0] + du;
-            v[i].v = corners[i][1] + dv;
+            // Half a pixel up and left: the frame's screen puts a pixel's corner where the backdrop puts its centre
+            // (ot::screen()), and the two must cover each other exactly.
+            v[i].x = rect[corners[i][0] != 0.0f ? 2 : 0] - 0.5f;
+            v[i].y = rect[corners[i][1] != 0.0f ? 3 : 1] - 0.5f;
+            v[i].u = corners[i][0] != 0.0f ? u1 : u0;
+            v[i].v = corners[i][1] != 0.0f ? v1 : v0;
             v[i].rgba = 0x80808080u;
         }
         renderer.draw(m, draw::kIdentity, v, 6u, std::move(picture));
@@ -369,14 +374,47 @@ namespace sc3::ot
         meshes::frameStart();
         draw::frameStart();
         walk(frame, renderer);
+        // The film's picture on every frame it plays, at the last place the game gave: the game places it only on some frames
+        // (the film's 30 pictures a second), and a frame without it showed the backdrop behind, sized otherwise (the film shook
+        // at its sides).
+        static float lastRect[4] = {1728.0f, 1824.0f, 2368.0f, 2272.0f};
         if (frame.movie)
-            if (std::shared_ptr<const bozo::render::Texture> picture = movies::fullScreenPicture())
-                drawPicture(renderer, frame.movieRect, std::move(picture));
+            std::copy(frame.movieRect, frame.movieRect + 4, lastRect);
+        // While a film plays the window shows the game's frames as they come, not made up between two of them (the
+        // frame-rate setting's smoothing mixed two pictures of the film: the films shook); the setting is back after it.
+        static int smoothing = 0;
+        static bool held = false;
+        std::shared_ptr<const bozo::render::Texture> film;
+        if (std::shared_ptr<const bozo::render::Texture> picture = movies::fullScreenPicture())
+        {
+            if (!held)
+            {
+                smoothing = renderer.frameRate();
+                renderer.setFrameRate(0);
+                held = true;
+            }
+            film = std::move(picture);
+        }
+        else
+        {
+            if (held)
+            {
+                renderer.setFrameRate(smoothing);
+                held = false;
+            }
+        }
         frame.movie = false;
+        // What the frame put off to its end (the gallery's help band, its words and buttons).
+        draw::drawLate(renderer);
         galleryFadeIn(rdram);
         if (frame.displayCopy)
             offscreen::displayCopy(rdram, renderer);
         frame.displayCopy = false;
+        // The film last, over the copy to the display. The window shows the film's backdrop (movies.cpp) under the frame and
+        // showed one or the other from frame to frame; the frame's picture and the backdrop are now the same, cut and placed
+        // alike, so which one shows no longer matters (the film jumped and its letterbox blinked: issue #45).
+        if (film)
+            drawPicture(renderer, lastRect, std::move(film));
         renderer.endFrame();
         renderer.beginFrame(screen());
         twoD::frameDone();
