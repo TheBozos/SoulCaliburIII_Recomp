@@ -95,6 +95,8 @@ namespace sc3
             std::vector<bozo::render::Vertex> vertices;
             std::shared_ptr<const bozo::render::Texture> texture;
             bool secondContext = false;
+            bool far = false; // the sky: no depth written
+            bool overlay = false; // a see-through far layer of the Egyptian arena: no depth written
         };
 
         struct Leaf
@@ -960,6 +962,22 @@ namespace sc3
             toRenderer(material, triangles.data(), static_cast<uint32_t>(triangles.size()), draw.material, draw.vertices);
             draw.texture = material.texture;
             draw.secondContext = material.prim.ctxt;
+            if (routine == 0xC18u && !triangles.empty())
+            {
+                constexpr float kFarQ = 0.004f;
+                float q1 = 0.0f;
+                for (const GsVertex &v : triangles)
+                    q1 = std::max(q1, v.q);
+                static uint64_t skyFrame = ~0ull, skyTexture = 0u;
+                if (q1 < kFarQ && skyFrame != s.frames)
+                    skyFrame = s.frames, skyTexture = part.tex0;
+                draw.far = q1 < kFarQ && skyFrame == s.frames && part.tex0 == skyTexture;
+                constexpr uint64_t kEgyptSky = 0x2005a806a9322c40ull;
+                draw.overlay = !draw.far && q1 < kFarQ && material.prim.abe && skyTexture == kEgyptSky && skyFrame == s.frames;
+                if (draw.overlay)
+                    for (bozo::render::Vertex &v : draw.vertices)
+                        v.z += 32.0f;
+            }
             draw.material.fogColour = fogColour();
             static const uint64_t dumpFrame = std::getenv("SC3_MESH_DUMP") ? std::strtoull(std::getenv("SC3_MESH_DUMP"), nullptr, 10) : ~0ull;
             if (s.frames == dumpFrame && !draw.vertices.empty())
@@ -1561,6 +1579,8 @@ namespace sc3
         // XYOFFSET_1 where 0x12CB40 links it (mode > 0 with bit 0: the VIF1 list, with bit 0x4000 the GIF list too), as a
         // move of the screen origin's (0x6C00, 0x7200) for the context 1 parts played after it.
         float g_offset[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        // The origin's move as the game last set it while making its parts (the screen origin's, as above).
+        float g_submitOffset[2] = {0.0f, 0.0f};
 
         void setOffset(float x, float y)
         {
@@ -1576,20 +1596,24 @@ namespace sc3
             fn::ScreenOffset(rdram, ctx, runtime);
             if (mode <= 0 || (mode & 1) == 0)
                 return;
+            g_submitOffset[0] = x, g_submitOffset[1] = y;
             ot::appendVif(rdram, [x, y](bozo::render::Renderer &) { setOffset(x, y); });
             if ((mode & 0x4000) != 0)
                 ot::appendGif(rdram, [x, y](bozo::render::Renderer &) { setOffset(x, y); });
         }
 
-        ot::Draw asDraw(Sc3Draw &&part)
+        // sorted: played after the list has put the origin back, so with the origin the part was made with.
+        ot::Draw asDraw(Sc3Draw &&part, bool sorted = false)
         {
             auto held = std::make_shared<Sc3Draw>(std::move(part));
-            return [held](bozo::render::Renderer &renderer)
+            const float ox = g_submitOffset[0], oy = g_submitOffset[1];
+            return [held, sorted, ox, oy](bozo::render::Renderer &renderer)
             {
                 if (held->vertices.empty())
                     return;
-                held->material.depthWrite = !held->secondContext && !g_depthMasked;
-                const float *matrix = held->secondContext ? kIdentity : g_offset;
+                held->material.depthWrite = !held->secondContext && !held->far && !held->overlay && !g_depthMasked;
+                float own[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ox, oy, 0, 1};
+                const float *matrix = held->secondContext ? kIdentity : sorted ? own : g_offset;
                 if (held->texture)
                     renderer.draw(held->material, matrix, held->vertices.data(), static_cast<uint32_t>(held->vertices.size()), held->texture);
                 else
@@ -1613,7 +1637,7 @@ namespace sc3
         {
             State &s = g_state;
             for (size_t i : s.unflushed)
-                if (ot::linkLayerBucket(rdram, bucket, asDraw(std::move(s.pendingDraws[i]))))
+                if (ot::linkLayerBucket(rdram, bucket, asDraw(std::move(s.pendingDraws[i]), true)))
                     ++s.stats.drawsSubmitted;
             s.unflushed.clear();
             s.pendingDraws.clear();
@@ -1815,6 +1839,7 @@ namespace sc3
     {
         g_depthMasked = false;
         setOffset(0.0f, 0.0f);
+        g_submitOffset[0] = g_submitOffset[1] = 0.0f;
     }
 
     // Where an EE address of a model the mesh side found is in ROOT.OLK: a copy the game made of a loaded leaf's model
