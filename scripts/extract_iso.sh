@@ -21,5 +21,6 @@ fi
 touch "$ELF"
 actual=$(sha1sum "$ELF" | cut -d' ' -f1)
 [ "$actual" = 0c7e6998157f697f47a5d239869f21d80ee01663 ] && expected=$actual
+[ "$actual" = 7a28609667a1b027cc5fb65416d3da12bde9fe4a ] && expected=$actual  # Resurrected Arcade Edition v0.2 (PAL)
 [ "$actual" = "$expected" ] || echo "warning: $(basename "$ELF") SHA-1 is $actual, the port is built against $expected"
 echo "Disc files in $GAME_DIR"

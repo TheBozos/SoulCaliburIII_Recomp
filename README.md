@@ -31,10 +31,15 @@ native PC services. There is no GS, VIF, VU, DMAC, IOP or SPU2 model in the buil
 > | `SCES_533.12` | `8c79c1db3395e72ada118860433de6638ccf9401` |
 > | `SCKA_200.59` | `b9f3958b154d468105d3351e62057634645cec2a` |
 > | `SLUS_212.16` (Arcade Edition v1.20) | `0c7e6998157f697f47a5d239869f21d80ee01663` |
+> | `SCES_533.12` (Resurrected Arcade Edition v0.2, this fork) | `7a28609667a1b027cc5fb65416d3da12bde9fe4a` |
 >
 > The fan mod *Soulcalibur III: Arcade Edition* (also released as *Definitive Edition*) v1.20, by TopazTK and maintained
 > by Zephyx, builds too, from an image of it you provide: the port carries nothing of the mod. Its saves are kept apart
 > from the USA disc's (`arcade-edition/` in the user folder).
+>
+> This fork also builds *Soulcalibur III: Resurrected Arcade Edition* (R-AE) v0.2 PAL, by Zephix: its `SCES_533.12`
+> keeps the European disc's layout (815 bytes changed in place, no function moved), so it is built with the European
+> disc's tables. Its saves are kept apart (`resurrected-arcade-edition/` in the user folder).
 
 ## Status
 
