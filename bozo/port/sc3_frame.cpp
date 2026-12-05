@@ -4,6 +4,9 @@
 #include "sc3_port.h"
 
 #include "bozo/app/frame_pacer.h"
+#include "bozo/libs/libraries.h"
+#include "bozo/app/window.h"
+#include "bozo/ee/dispatcher.h"
 
 #include <cmath>
 #include <cstdio>
@@ -36,6 +39,91 @@ namespace sc3::frame
         void put(uint8_t *rdram, uint32_t address, T v) { std::memcpy(rdram + address, &v, sizeof(T)); }
 
         void answered(uint8_t *, R5900Context *ctx, PS2Runtime *) { ctx->pc = getRegU32(ctx, 31); }
+
+        // The start-up logos cut short by any button (PAL and R-AE: SCES-53312's addresses). Namco's logo (scene 0x2, which
+        // also loads the game's data) and the square logos after it (0x1D) are scenes whose task counts its frames at
+        // +0x40 and changes scene once the count reaches its end (0x78 for 0x2, once its loads are done; 0xB5 for 0x1D).
+        // A press sets the count to its end, in the scene and in the logos after it: the game fades out as it would, to
+        // the intro film (the publisher's logo film between them is left out, sc3_movies.cpp).
+        struct LogoScene
+        {
+            uint32_t scene, init, update, end, last;
+        };
+        // And the two screens between them and the intro film: 0x32 (a wait, its end read from the game's settings) and 0x31
+        // (a screen of text, 0xF0 frames).
+        constexpr LogoScene kLogoScenes[] = {{0x2u, 0x00198FC8u, 0x00199078u, 0x00199070u, 0x78u},
+                                             {0x1Du, 0x0019A258u, 0x0019A2F0u, 0x0019A3D8u, 0xB5u},
+                                             {0x32u, 0x0019A8F8u, 0x0019A918u, 0x0019A9C0u, 0x10000u},
+                                             {0x31u, 0x00199558u, 0x00199568u, 0x00199560u, 0xF0u}};
+
+        // The scene's task: in the scratchpad or main memory, the one whose functions are the scene's (+0x10..+0x18). Not
+        // the game's table of scenes (0x4F3FC8: id, init, update, end by 16 bytes), whose entry has the same three in a
+        // row: the count written there instead went into the table.
+        uint8_t *findTask(uint8_t *memory, uint32_t base, uint32_t size, const LogoScene &logo)
+        {
+            constexpr uint32_t kSceneTable = 0x004F3FC8u, kSceneTableEnd = kSceneTable + 0x1000u;
+            for (uint32_t at = 0; at + 0x60u <= size; at += 4u)
+                if (get<uint32_t>(memory, at + 0x14u) == logo.update && get<uint32_t>(memory, at + 0x10u) == logo.init &&
+                    get<uint32_t>(memory, at + 0x18u) == logo.end && !(base + at + 0x60u > kSceneTable && base + at < kSceneTableEnd))
+                    return memory + at;
+            return nullptr;
+        }
+
+        void skipLogos(uint8_t *rdram, PS2Runtime *runtime)
+        {
+            static bool before = true, skipping = false; // a button already down when the logos come does not count
+            const uint32_t scene = get<uint32_t>(rdram, addr::Scene);
+            const LogoScene *logo = nullptr;
+            for (const LogoScene &l : kLogoScenes)
+                if (l.scene == scene)
+                    logo = &l;
+            if (addr::Scene != 0x004F3808u || logo == nullptr)
+            {
+                before = true;
+                if (scene != 0x1Eu) // the publisher's film between the logos and the screens after
+                    skipping = false;
+                return;
+            }
+            bozo::libs::Libraries &libraries = bozo::port::libraries(runtime);
+            if (libraries.pad.input == nullptr)
+                return;
+            bozo::libs::PadInputState state;
+            libraries.pad.input->read(libraries.framesEnded, 0, state);
+            const bool down = state.buttons != 0u;
+            if (down && !before && !skipping)
+            {
+                skipping = true;
+                std::fprintf(stderr, "[sc3:logos] button pressed in scene 0x%x: the logos cut short\n", scene);
+                // A line over the game, so that the player does not press again: in the console's language (its
+                // configuration's bits 16-20: 2 French), else English.
+                const uint32_t language = (bozo::port::dispatcher(runtime).osdConfig >> 16) & 0x1Fu;
+                bozo::app::notify(language == 2u ? "Chargement en cours..." : "Loading...");
+            }
+            before = down;
+            if (!skipping)
+                return;
+            static uint8_t *task = nullptr;
+            static uint32_t taskScene = ~0u;
+            if (taskScene != scene || task == nullptr || get<uint32_t>(task, 0x14u) != logo->update)
+            {
+                task = findTask(bozo::port::scratchpad(runtime), 0x70000000u, 0x4000u, *logo);
+                if (task == nullptr)
+                    task = findTask(rdram, 0u, 0x2000000u, *logo);
+                if (task != nullptr)
+                    std::fprintf(stderr, "[sc3:logos] scene 0x%x: its task at %s+0x%x, count %u\n", scene,
+                                 task >= rdram && task < rdram + 0x2000000u ? "ram" : "scratchpad",
+                                 static_cast<unsigned>(task >= rdram && task < rdram + 0x2000000u ? task - rdram : task - bozo::port::scratchpad(runtime)),
+                                 get<uint32_t>(task, 0x40u));
+                taskScene = scene;
+                if (task == nullptr)
+                {
+                    std::fprintf(stderr, "[sc3:logos] scene 0x%x: its task not found\n", scene);
+                    return;
+                }
+            }
+            if (get<uint32_t>(task, 0x40u) < logo->last)
+                put<uint32_t>(task, 0x40u, logo->last);
+        }
 
         // The intermittent fault at 0x117808 (STATUS.md, not reproduced on demand): a file with no entries says who passed it.
         void fileUpload(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
@@ -96,6 +184,7 @@ namespace sc3::frame
         void endOfFrame(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             traceScene(rdram);
+            skipLogos(rdram, runtime);
             movies::tick(runtime);
             const double field = clock::fieldSeconds(runtime);
             g_pacer.setCap(static_cast<uint32_t>(std::lround(1.0 / field)));
