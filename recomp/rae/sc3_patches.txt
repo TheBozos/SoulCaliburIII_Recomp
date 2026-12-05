@@ -1,0 +1,3 @@
+# Resurrected Arcade Edition v0.2's own patches (bozo-recomp --patches: address, expected word, replacement), applied after
+# recomp/pal/sc3_patches.txt: fixes for what R-AE changed in SCES_533.12. Empty until one is needed. In the port's code,
+# R-AE-only fixes test SC3_RAE (defined for RAE builds only).
