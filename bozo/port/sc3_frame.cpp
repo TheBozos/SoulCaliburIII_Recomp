@@ -119,6 +119,7 @@ namespace sc3::frame
         {
             const uint32_t returnTo = getRegU32(ctx, 31);
             applyLanguage(runtime);
+            applyAspect(runtime);
             fn::InitSysRest(rdram, ctx, runtime);
             setReturnS32(ctx, 0);
             ctx->pc = returnTo;

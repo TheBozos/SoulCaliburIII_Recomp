@@ -102,6 +102,8 @@ namespace sc3
     // The console language the game reads from the OSD settings: SC3_LANGUAGE (en, fr, de, es, it; the PAL disc has all
     // five), English when unset. Set at _InitSys, before the game reads it.
     void applyLanguage(PS2Runtime *runtime);
+    // The console set to 16:9 (SC3_ASPECT=4:3: as it is), before the game reads it.
+    void applyAspect(PS2Runtime *runtime);
     // After the game's last frame, while the renderer still exists: players stopped, every texture and draw the port keeps released.
     void shutdown();
     void state(bozo::state::Archive &a, Runtime *runtime);
