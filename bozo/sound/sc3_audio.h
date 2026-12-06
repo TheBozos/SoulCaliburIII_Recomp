@@ -16,4 +16,6 @@ namespace sc3::audio
     std::string moduleName(const std::string &path);
     void state(bozo::state::Archive &a);
     std::string unsaveable();
+    // Each frame's end through sc3::setFrameSound: the game's memory and scene, for the announcer's clips' copy.
+    void noteFrame(const uint8_t *rdram, uint32_t scene);
 }

@@ -106,6 +106,7 @@ int main(int argc, char **argv)
     host.onStateMessage = [](bool, const std::string &message) { std::printf("[state] %s\n", message.c_str()); };
 #ifdef SC3_NATIVE_SOUND
     sc3::audio::attach(host.libraries());
+    sc3::setFrameSound(&sc3::audio::noteFrame);
 #endif
     bozo::ee::Dispatcher d(host);
     sc3::addStateSection(host, &d.runtime());
