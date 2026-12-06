@@ -76,6 +76,7 @@ namespace sc3::loads
             textures::noteReadBefore(rdram, ctx);
             meshes::noteReadBefore(rdram, ctx);
             twoD::noteReadBefore(rdram, ctx, runtime);
+            loading::noteDiscRead();
             // In real time only: a headless or pinned run keeps the library's drive time (its checks against the reference).
             if (bozo::port::realTime(runtime))
                 readInstant(rdram, ctx, runtime);

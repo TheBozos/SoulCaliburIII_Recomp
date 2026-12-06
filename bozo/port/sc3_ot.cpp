@@ -404,12 +404,18 @@ namespace sc3::ot
         // Under the copy to the display, which fades the screen. The window shows the film's backdrop (movies.cpp) under the
         // frame and showed one or the other from frame to frame; the frame's picture and the backdrop are now the same, cut
         // and placed alike, so which one shows no longer matters (the film jumped and its letterbox blinked: issue #45).
+        const bool filmShown = film != nullptr;
         if (film)
             drawPicture(renderer, lastRect, std::move(film));
         if (frame.displayCopy)
             offscreen::displayCopy(rdram, renderer);
         frame.displayCopy = false;
-        renderer.endFrame();
+        // The start-up loading screen over all of it (sc3_loading.cpp), while it is on.
+        loading::draw(renderer);
+        // A skip of the logos going on: its frames dropped, the window keeps the last picture (the Namco logo) until a
+        // film's (the screens the skip goes through not seen, no black between).
+        if (!loading::curtain() || filmShown)
+            renderer.endFrame();
         renderer.beginFrame(screen());
         twoD::frameDone();
         meshes::frameDone();

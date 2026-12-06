@@ -79,6 +79,27 @@ namespace sc3
         void contextOffset(float &dx, float &dy);
     }
     namespace meshes { void install(Registry &runtime); void shutdown(); }
+    // The start-up loading screen (sc3_loading.cpp): over the memory card's screens and the first loads, with a save on the card.
+    namespace loading
+    {
+        // The card folder (the one holding mc0 and mc1): with this game's save there, the loading screen (else the game's
+        // own screens). SC3_MODERN_START=0: the game's own start-up, no loading screen.
+        void setCard(const std::string &folder);
+        // The settings window's choice (Game tab, sc3.ini; SC3_MODERN_START at launch), taken by setCard: at the next launch.
+        bool modernStart();
+        void setModernStart(bool on);
+        // The words under it ("Loading" in the game's language), white on transparent, alpha 255 opaque.
+        void setText(std::vector<uint32_t> rgba, uint32_t width, uint32_t height);
+        // The screen shown now (the sound is muted and the game runs as fast as the PC goes while it is).
+        bool active();
+        // namcoStep: the Namco logo's loads, 0 to 8 (8 done: the logo can be passed), ~0 not known. wide: the game's 16:9
+        // setting (the spinner kept round).
+        void frame(uint32_t scene, uint32_t namcoStep, bool wide);
+        void noteDiscRead();
+        // A skip of the logos going on: its frames not shown (the screens it goes through not seen), the last picture held.
+        void setCurtain(bool on);
+        bool curtain();
+    }
     namespace textures { void install(Registry &runtime); void shutdown(); }
     namespace vu0 { void install(Registry &runtime); }
     namespace movies

@@ -206,3 +206,9 @@ namespace sc3
         void displayCopy(uint8_t *rdram, bozo::render::Renderer &renderer);
     }
 }
+
+namespace sc3::loading
+{
+    // The screen drawn over the frame (black and the spinner, or the spinner alone over the Namco logo).
+    void draw(bozo::render::Renderer &renderer);
+}

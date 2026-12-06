@@ -255,6 +255,7 @@ mid-run.
 | `SC3_NO_DEFLICKER=1` | The anti-flicker filter off (overrides `sc3.ini`'s `deflicker`) |
 | `SC3_MIPMAPS=0` | Textures at level 0 only (overrides `sc3.ini`'s `mipmaps`; by default stage materials use the game's own mip levels) |
 | `SC3_PAL_DIALOG=1` | The European disc asks for PAL50 or PAL60 at boot (overrides `sc3.ini`'s `pal_dialog`; by default it starts in PAL60) |
+| `SC3_MODERN_START=0` | The game's own start-up (also the Game tab's "Modern start-up", F2, kept in `sc3.ini`). By default, with this game's save on the card, its memory card screens run hidden and fast under a loading screen (black, a spinner and "Loading" in the game's language), the Namco logo then shows with the spinner while the game loads, and a press once the loads are done goes straight to the intro film; with no save, the game's own screens |
 | `SC3_NATIVE_2D=0`, `SC3_NATIVE_MESHES=0` | That layer's hooks not installed: nothing of it is drawn (diagnostic) |
 | `SC3_HOLD_FRAMES=n,...` | The game stands 1 s at the end of those frames, so a capture by frame (`--capture-frames`) has that frame's picture |
 | `SC3_HIDE_EE=<addr>,...`, `SC3_HIDE_TBP=<tbp>,...` | Leave out the draws of those builders, or of textures at those pages (diagnostic) |
