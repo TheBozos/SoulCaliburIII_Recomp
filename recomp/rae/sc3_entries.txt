@@ -1,0 +1,5 @@
+# R-AE v0.2: where the mod's routines in .rodata go back to (bozo/port/sc3_rae.cpp makes them as overrides). The
+# recompiler never sees those jumps (it makes no code in .rodata), so these addresses inside functions are made
+# callable here (bozo-recomp --entries).
+0x00191094  # after 0x5B2000's call of 0x1A5F98 (the jal 0x19108C had, which the mod replaced with its jump)
+0x002E35B0  # 0x5B2080's way back

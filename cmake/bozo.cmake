@@ -35,7 +35,7 @@ foreach(boot SLUS_212.16 SCES_533.12 SCKA_200.59)
         set(SC3_ELF "${CMAKE_SOURCE_DIR}/game/${boot}" CACHE FILEPATH "SC3's executable (SLUS_212.16, SCES_533.12 or SCKA_200.59), from the disc" FORCE)
     endif()
 endforeach()
-set(SC3_REGION "" CACHE STRING "The release SC3_ELF is: NTSC, PAL, KOR or AE (empty: from its SHA-1)")
+set(SC3_REGION "" CACHE STRING "The release SC3_ELF is: NTSC, PAL, KOR, AE or RAE (empty: from its SHA-1)")
 set(SC3_ISO "" CACHE FILEPATH "SC3's disc image, the default of the programs' --iso")
 set(SC3_SYMBOL_MAP "" CACHE FILEPATH "Names of the stripped ELF's library functions (name 0xADDR lines), given to bozo-externals and bozo-recomp --symbols and to the free host")
 set(SC3_EXTERNALS "" CACHE FILEPATH "An externals list to generate with instead of bozo-externals' (bozo-calllog-tool externals: a pinned check needs the reference's stubs)")
@@ -62,6 +62,10 @@ if(NOT sc3_region)
         set(sc3_region KOR)
     elseif(sc3_elf_sha1 STREQUAL "0c7e6998157f697f47a5d239869f21d80ee01663")
         set(sc3_region AE)
+    elseif(sc3_elf_sha1 STREQUAL "7a28609667a1b027cc5fb65416d3da12bde9fe4a")
+        set(sc3_region RAE)
+    elseif(sc3_elf_sha1 STREQUAL "599c029b6951abb32f8e80396cd9a046c4e94613")
+        set(sc3_region RAE03)
     else()
         set(sc3_region NTSC)
     endif()
@@ -76,6 +80,27 @@ elseif(sc3_region STREQUAL "KOR")
     set(sc3_title "Soulcalibur III (Korea)")
     set(sc3_boot SCKA_200.59)
     set(sc3_column kor)
+elseif(sc3_region STREQUAL "RAE" OR sc3_region STREQUAL "RAE03")
+    # Resurrected Arcade Edition v0.2 (PAL): the European disc's layout, its own saves. v0.3a (RAE03) the same, with the
+    # mod's code at 0x654000 besides (a segment of its own: scripts/sc3_rae_code.py makes it code) and the PAL patches
+    # less those its changes left without their words (recomp/rae03/).
+    set(sc3_recomp_dir "${CMAKE_SOURCE_DIR}/recomp/pal")
+    if(sc3_region STREQUAL "RAE03")
+        set(sc3_recomp_dir "${CMAKE_SOURCE_DIR}/recomp/rae03")
+    endif()
+    set(sc3_title "Soulcalibur III: Resurrected Arcade Edition")
+    set(sc3_boot SCES_533.12)
+    set(sc3_column pal)
+    set(sc3_header_release --serial SCES-53312-RAE --card-folder resurrected-arcade-edition)
+    # R-AE's own fixes, over the PAL ones: recomp/rae/sc3_patches.txt (appended to PAL's) and SC3_RAE in the port's code.
+    set(sc3_extra_patches "${CMAKE_SOURCE_DIR}/recomp/rae/sc3_patches.txt")
+    set(sc3_port_defines SC3_RAE=1)
+    # The mod's routine past .text (0x467290-0x46730C, over .vutext's first words): code for the recompiler
+    # (scripts/sc3_rae_code.py).
+    set(sc3_rae_code_end 0x467310)
+    # Where the mod's routines in .rodata (made as overrides: bozo/port/sc3_rae.cpp) go back to.
+    set(sc3_rae_entries "${CMAKE_SOURCE_DIR}/recomp/rae/sc3_entries.txt")
+    set(sc3_overrides_args --literals)
 elseif(sc3_region STREQUAL "AE")
     set(sc3_recomp_dir "${CMAKE_SOURCE_DIR}/recomp")
     set(sc3_title "Soulcalibur III: Arcade Edition")
@@ -88,11 +113,12 @@ elseif(sc3_region STREQUAL "NTSC")
     set(sc3_boot SLUS_212.16)
     set(sc3_column ntsc)
 else()
-    message(FATAL_ERROR "SC3: SC3_REGION is NTSC, PAL, KOR or AE, not ${sc3_region}")
+    message(FATAL_ERROR "SC3: SC3_REGION is NTSC, PAL, KOR, AE, RAE or RAE03, not ${sc3_region}")
 endif()
 message(STATUS "SC3: ${sc3_title}, ${sc3_boot}")
 if(SC3_SYMBOL_MAP STREQUAL "${CMAKE_SOURCE_DIR}/recomp/sc3_symbols.txt" OR SC3_SYMBOL_MAP STREQUAL "${CMAKE_SOURCE_DIR}/recomp/pal/sc3_symbols.txt"
-   OR SC3_SYMBOL_MAP STREQUAL "${CMAKE_SOURCE_DIR}/recomp/kor/sc3_symbols.txt")
+   OR SC3_SYMBOL_MAP STREQUAL "${CMAKE_SOURCE_DIR}/recomp/kor/sc3_symbols.txt"
+   OR SC3_SYMBOL_MAP STREQUAL "${CMAKE_SOURCE_DIR}/recomp/rae03/sc3_symbols.txt")
     set(SC3_SYMBOL_MAP "" CACHE FILEPATH "" FORCE)
 endif()
 if(NOT SC3_SYMBOL_MAP)
@@ -128,6 +154,19 @@ add_subdirectory("${BOZO_ENGINE_DIR}" bozo)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
+# The ELF the recompiler and the externals writer read: the disc's, or for R-AE a copy whose .text takes in the mod's
+# code past it (the same loaded bytes; the game runs the disc's ELF).
+set(sc3_code_elf "${SC3_ELF}")
+if(sc3_rae_code_end)
+    set(sc3_code_elf "${CMAKE_BINARY_DIR}/sc3_rae_code/${sc3_boot}")
+    add_custom_command(
+        OUTPUT ${sc3_code_elf}
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/sc3_rae_code"
+        COMMAND Python3::Interpreter -I "${CMAKE_SOURCE_DIR}/scripts/sc3_rae_code.py" ${SC3_ELF} ${sc3_code_elf} ${sc3_rae_code_end}
+        DEPENDS "${CMAKE_SOURCE_DIR}/scripts/sc3_rae_code.py" ${SC3_ELF}
+        COMMENT "R-AE's code past .text")
+endif()
+
 set(gen_dir "${CMAKE_BINARY_DIR}/sc3_gen")
 set(region_dir "${CMAKE_BINARY_DIR}/sc3_region")
 set(overrides_list "${gen_dir}/sc3_overrides.txt")
@@ -138,7 +177,7 @@ file(GLOB SC3_PORT_SOURCES CONFIGURE_DEPENDS "${port_dir}/*.cpp")
 add_custom_command(
     OUTPUT ${overrides_list}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${gen_dir}
-    COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/scripts/sc3_overrides_list.py" "${port_dir}" ${overrides_list} --column ${sc3_column}
+    COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/scripts/sc3_overrides_list.py" "${port_dir}" ${overrides_list} --column ${sc3_column} ${sc3_overrides_args}
     DEPENDS "${CMAKE_SOURCE_DIR}/scripts/sc3_overrides_list.py" "${CMAKE_SOURCE_DIR}/scripts/sc3_region_map.py" ${SC3_PORT_SOURCES} "${port_dir}/sc3_addresses.txt"
     COMMENT "Listing SC3's overrides")
 set(sc3_header_symbols)
@@ -167,9 +206,9 @@ if(SC3_EXTERNALS)
 else()
     add_custom_command(
         OUTPUT ${externals}
-        COMMAND ${sc3_externals_tool} ${SC3_ELF} ${externals}.base ${externals_args}
+        COMMAND ${sc3_externals_tool} ${sc3_code_elf} ${externals}.base ${externals_args}
         COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/scripts/sc3_externals_all_transfers.py" ${externals}.base ${externals}
-        DEPENDS ${sc3_externals_tool} ${externals_depends} ${SC3_ELF} "${CMAKE_SOURCE_DIR}/scripts/sc3_externals_all_transfers.py"
+        DEPENDS ${sc3_externals_tool} ${externals_depends} ${sc3_code_elf} "${CMAKE_SOURCE_DIR}/scripts/sc3_externals_all_transfers.py"
         COMMENT "Writing the externals list")
 endif()
 
@@ -187,19 +226,32 @@ foreach(i RANGE ${last})
     list(APPEND gen_files ${gen_dir}/sc3_${n}.cpp)
 endforeach()
 set(sc3_patches "${sc3_recomp_dir}/sc3_patches.txt")
+if(sc3_extra_patches)
+    # The release's patches after its disc's: one file for bozo-recomp, written again when either changes.
+    file(READ "${sc3_patches}" sc3_patches_base)
+    file(READ "${sc3_extra_patches}" sc3_patches_extra)
+    set(sc3_patches_all "${CMAKE_BINARY_DIR}/sc3_patches_${sc3_region}.txt")
+    file(CONFIGURE OUTPUT "${sc3_patches_all}" CONTENT "${sc3_patches_base}\n${sc3_patches_extra}" @ONLY)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${sc3_patches}" "${sc3_extra_patches}")
+    set(sc3_patches "${sc3_patches_all}")
+endif()
 set(recomp_args --prefix sc3 --files ${SC3_GEN_FILES} --no-comments --externals ${externals} --patches ${sc3_patches})
-set(recomp_depends ${sc3_recomp_tool} ${externals} ${SC3_ELF} ${sc3_elf_stamp} ${sc3_patches})
+set(recomp_depends ${sc3_recomp_tool} ${externals} ${sc3_code_elf} ${sc3_elf_stamp} ${sc3_patches})
 if(SC3_SYMBOL_MAP)
     list(APPEND recomp_args --symbols "${SC3_SYMBOL_MAP}")
     list(APPEND recomp_depends "${SC3_SYMBOL_MAP}")
 endif()
-if(SC3_ENTRIES)
-    list(APPEND recomp_args --entries "${SC3_ENTRIES}")
-    list(APPEND recomp_depends "${SC3_ENTRIES}")
+set(sc3_entries "${SC3_ENTRIES}")
+if(sc3_rae_entries AND SC3_ENTRIES STREQUAL "${CMAKE_SOURCE_DIR}/recomp/sc3_entries.txt")
+    set(sc3_entries "${sc3_rae_entries}") # the default file has no entries (comments only)
+endif()
+if(sc3_entries)
+    list(APPEND recomp_args --entries "${sc3_entries}")
+    list(APPEND recomp_depends "${sc3_entries}")
 endif()
 add_custom_command(
     OUTPUT ${gen_files}
-    COMMAND ${sc3_recomp_tool} ${SC3_ELF} ${gen_dir} ${recomp_args}
+    COMMAND ${sc3_recomp_tool} ${sc3_code_elf} ${gen_dir} ${recomp_args}
     DEPENDS ${recomp_depends}
     COMMENT "Recompiling SC3")
 add_custom_target(sc3_recompile DEPENDS ${gen_files})
@@ -214,6 +266,9 @@ add_library(sc3_port OBJECT ${SC3_PORT_SOURCES} "${BOZO_ENGINE_DIR}/runtime/app/
 target_include_directories(sc3_port PUBLIC "${port_dir}" ${gen_dir} ${region_dir})
 target_link_libraries(sc3_port PUBLIC bozo_port bozo_render bozo_libs bozo_runtime_core)
 add_dependencies(sc3_port sc3_generated sc3_region)
+if(sc3_port_defines)
+    target_compile_definitions(sc3_port PUBLIC ${sc3_port_defines})
+endif()
 if(BOZO_FFMPEG_ROOT)
     foreach(lib avformat swresample swscale)
         find_library(SC3_${lib} ${lib} PATHS ${BOZO_FFMPEG_ROOT}/lib NO_DEFAULT_PATH)
