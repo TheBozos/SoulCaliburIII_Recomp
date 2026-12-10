@@ -187,6 +187,10 @@ namespace sc3
         // Any thread; the next frame draws with it (sc3's settings window, bozo/sc3_settings.h).
         void setDeflicker(bool on);
         void setMipmaps(bool on);
+        // The European disc's language (en, fr, de, es, it; "" the console's, English): SC3_LANGUAGE, else the settings
+        // window's (Game tab, sc3.ini). Taken at the game's start (applyLanguage): a change is for the next launch.
+        std::string language();
+        void setLanguage(const std::string &code);
         bool palDialog();
         void setPalDialog(bool on);
         bool thxFilm();
@@ -203,8 +207,8 @@ namespace sc3
     void setNotice(void (*notice)(const std::string &text));
     // What the sound modules see of each frame's end (audio::noteFrame); none without SC3_NATIVE_SOUND.
     void setFrameSound(void (*sound)(const uint8_t *rdram, uint32_t scene));
-    // The console language the game reads from the OSD settings: SC3_LANGUAGE (en, fr, de, es, it; the PAL disc has all
-    // five), English when unset. Set at _InitSys, before the game reads it.
+    // The console language the game reads from the OSD settings: options::language (SC3_LANGUAGE or the Game tab: en, fr,
+    // de, es, it; the PAL disc has all five), English when unset. Set at _InitSys, before the game reads it.
     void applyLanguage(PS2Runtime *runtime);
     // The console's screen shape, 16:9 with options::wideStart (else 4:3), before the game reads it.
     void applyAspect(PS2Runtime *runtime);

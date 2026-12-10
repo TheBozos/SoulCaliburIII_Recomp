@@ -675,7 +675,7 @@ class RecompLauncherTests(unittest.TestCase):
         files = {c.get('id', 'video'): c['file'][0]['path'] for c in m['config']}
         self.assertEqual(files, {'video': '{data}/video.ini', 'sc3': '{data}/sc3.ini'})
         sc3_ini = set(re.findall(r'<< "([a-z]+) = "', (ROOT / 'bozo' / 'sc3_settings.cpp').read_text(encoding='utf-8')))
-        self.assertEqual(sc3_ini, {'deflicker', 'mipmaps'})
+        self.assertEqual(sc3_ini, {'deflicker', 'mipmaps', 'language'})
         video_source = ENGINE / 'runtime' / 'app' / 'video_settings.cpp'
         video_keys = (set(re.findall(r'name == "([a-z_]+)"', video_source.read_text(encoding='utf-8')))
                       if video_source.is_file() else None)
