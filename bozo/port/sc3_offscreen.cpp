@@ -182,13 +182,29 @@ namespace sc3::offscreen
             const uint32_t w = std::min<uint32_t>(getRegU32(ctx, 9), 64u), h = std::min<uint32_t>(getRegU32(ctx, 10), 64u);
             const uint32_t dest = getRegU32(ctx, 6) & kRamMask;
             bozo::render::Renderer &renderer = bozo::render::Renderer::instance();
-            renderer.wantDepth();
+            // PS2X_DETERMINISTIC=1 (reference runs, replays, a netplay): the block read as nothing drawn (the sun shows),
+            // never from the GPU. The depth read back is the frame the PC presented last or the one before, at the PC's
+            // resolution and anti-aliasing: two runs with the same pad script parted on the flare's strength (a few floats
+            // the flare keeps, in the title's demo fight), and two PCs with other settings would. A character before the
+            // sun no longer dims its flare in this mode.
+            static const bool deterministic = [] {
+                const char *e = std::getenv("PS2X_DETERMINISTIC");
+                return e && *e == '1';
+            }();
+            if (!deterministic)
+                renderer.wantDepth();
             for (uint32_t j = 0; j < h; ++j)
                 for (uint32_t i = 0; i < w; ++i)
                 {
                     uint32_t z = 0;
-                    renderer.depthAt(kOffsetX + static_cast<float>(x + static_cast<int32_t>(i)), kOffsetY + static_cast<float>(y + static_cast<int32_t>(j)), z);
+                    if (!deterministic)
+                        renderer.depthAt(kOffsetX + static_cast<float>(x + static_cast<int32_t>(i)), kOffsetY + static_cast<float>(y + static_cast<int32_t>(j)), z);
                     z &= 0xFFFFFFu;
+                    // The far scenery (1 / w under 0.004: Z under about 5500) read as nothing drawn: the sun sits among
+                    // it, and its see-through layers (the Egyptian sea's glitter, clouds), their depth written a little
+                    // nearer, covered the sun in the probe from frame to frame: the flare came and went.
+                    if (z < 5500u)
+                        z = 0u;
                     std::memcpy(rdram + dest + (j * w + i) * 4u, &z, 4);
                 }
             ctx->pc = getRegU32(ctx, 31);
