@@ -12,6 +12,9 @@
 // pixels wide from radius - 3 to radius (radius = 20 / 2 - 2), spoke i at angle + i * 2 pi / 8 with an opacity of
 // (i + 1) / 8, the angle 0.35 further every 60 ms; 28 pixels from the right, 24 from the bottom, the words 10 pixels
 // to its left at 16 pixels, light grey (0.91). Its sizes in pixels of a 1080-line screen.
+//
+// Quick saves (options::quickSaves): while a memory card message that only tells is hidden (draw::cardHiding), a box of
+// the port's at the screen's middle instead, "Please wait" in the game's language over the spinner.
 #include "sc3_draw.h"
 #include "sc3_port.h"
 
@@ -48,7 +51,7 @@ namespace sc3::loading
         const auto g_start = std::chrono::steady_clock::now();
 
         // The words: an image the window makes (setText), cut to the letters' ink, white.
-        std::shared_ptr<bozo::render::Texture> g_text;
+        std::shared_ptr<bozo::render::Texture> g_text, g_waitText;
 
         bozo::render::Material flat()
         {
@@ -138,6 +141,54 @@ namespace sc3::loading
             m.clampU = m.clampV = true;
             renderer.draw(m, draw::kIdentity, v.data(), static_cast<uint32_t>(v.size()), g_text);
         }
+
+        // Quick saves, the memory card busy (its own box and message hidden): a box of ours at the screen's middle, flat
+        // black at the help band's alpha (0x55), "Please wait" in it, the spinner under the words, 1.5 times the loading
+        // screen's sizes.
+        void drawCardWait(bozo::render::Renderer &renderer)
+        {
+            const float columnWidth = 448.0f * (g_wide ? 16.0f / 9.0f : 4.0f / 3.0f) / 640.0f;
+            const float xPixel = 1.0f / columnWidth;
+            constexpr float kScale = 1.5f, kFont = 16.0f * kScale, kSpinner = 20.0f * kScale, kGap = 14.0f * kScale;
+            constexpr float kPadX = 40.0f * kScale, kPadY = 18.0f * kScale, kMinWide = 260.0f * kScale;
+            const float textHigh = g_waitText ? static_cast<float>(g_waitText->height) / 4.0f * (kFont / 16.0f) : 0.0f;
+            const float textWide = g_waitText ? static_cast<float>(g_waitText->width) / 4.0f * (kFont / 16.0f) : 0.0f;
+            const float boxWide = std::max(kMinWide, textWide + 2.0f * kPadX);
+            const float boxHigh = kPadY + (g_waitText ? textHigh + kGap : 0.0f) + kSpinner + kPadY;
+            const float cx = kLeft + kWidth * 0.5f, cy = kTop + kHeight * 0.5f;
+            const float x0 = cx - boxWide * 0.5f * kPixel * xPixel, x1 = cx + boxWide * 0.5f * kPixel * xPixel;
+            const float y0 = cy - boxHigh * 0.5f * kPixel, y1 = cy + boxHigh * 0.5f * kPixel;
+            std::vector<bozo::render::Vertex> v;
+            quad(v, x0, y0, x1, y1, 0x55000000u);
+            renderer.draw(flat(), draw::kIdentity, v.data(), static_cast<uint32_t>(v.size()));
+            float top = y0 + kPadY * kPixel;
+            if (g_waitText)
+            {
+                const float h = textHigh * kPixel, w = textWide * kPixel * xPixel;
+                v.clear();
+                quad(v, cx - w * 0.5f, top, cx + w * 0.5f, top + h, 0x80747474u);
+                bozo::render::Material m = flat();
+                m.textured = true;
+                m.clampU = m.clampV = true;
+                renderer.draw(m, draw::kIdentity, v.data(), static_cast<uint32_t>(v.size()), g_waitText);
+                top += h + kGap * kPixel;
+            }
+            // The spinner's spokes, as drawSpinner's, 1.5 times larger.
+            const float sx = cx, sy = top + kSpinner * 0.5f * kPixel;
+            const float radius = (20.0f * 0.5f - 2.0f) * kScale;
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - g_start).count();
+            const float angle = 0.35f * static_cast<float>(std::floor(ms / 60.0));
+            v.clear();
+            constexpr int kSpokes = 8;
+            for (int i = 0; i < kSpokes; ++i)
+            {
+                const float a = angle + static_cast<float>(i) * (2.0f * kPi / kSpokes);
+                const uint32_t alpha = static_cast<uint32_t>(std::lround(128.0f * static_cast<float>(i + 1) / kSpokes));
+                spoke(v, sx, sy, xPixel, (radius - 3.0f * kScale) * std::cos(a), (radius - 3.0f * kScale) * std::sin(a), radius * std::cos(a),
+                      radius * std::sin(a), 2.4f * kScale, (alpha << 24) | 0x00808080u);
+            }
+            renderer.draw(flat(), draw::kIdentity, v.data(), static_cast<uint32_t>(v.size()));
+        }
     }
 
     bool enabled()
@@ -168,6 +219,15 @@ namespace sc3::loading
         auto text = std::make_shared<bozo::render::Texture>();
         text->width = width, text->height = height, text->rgba = std::move(rgba), text->key = 0x4C4F414449474E47ull, text->version = 1;
         g_text = std::move(text);
+    }
+
+    void setWaitText(std::vector<uint32_t> rgba, uint32_t width, uint32_t height)
+    {
+        if (width == 0u || height == 0u || rgba.size() != static_cast<size_t>(width) * height)
+            return;
+        auto text = std::make_shared<bozo::render::Texture>();
+        text->width = width, text->height = height, text->rgba = std::move(rgba), text->key = 0x5741495457414954ull, text->version = 1;
+        g_waitText = std::move(text);
     }
 
     bool active() { return g_hidden.load(std::memory_order_relaxed); }
@@ -237,5 +297,8 @@ namespace sc3::loading
         }
         else if (g_spinner)
             drawSpinner(renderer);
+        // Quick saves: the memory card busy, its message hidden: our box with "Please wait" and the spinner.
+        else if (draw::cardHiding())
+            drawCardWait(renderer);
     }
 }

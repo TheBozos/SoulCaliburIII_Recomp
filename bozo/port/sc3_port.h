@@ -127,6 +127,8 @@ namespace sc3
         bool enabled();
         // The words under it ("Loading" in the game's language), white on transparent, alpha 255 opaque.
         void setText(std::vector<uint32_t> rgba, uint32_t width, uint32_t height);
+        // Quick saves' "Please wait" (the game's language), made as setText's words.
+        void setWaitText(std::vector<uint32_t> rgba, uint32_t width, uint32_t height);
         // The screen shown now (the sound is muted and the game runs as fast as the PC goes while it is).
         bool active();
         // namcoStep: the Namco logo's loads, 0 to 8 (8 done: the logo can be passed), ~0 not known. wide: the window's
@@ -197,6 +199,11 @@ namespace sc3
         // The start-up loading screen (sc3_loading.cpp), off by default; the game's first frame takes it for the run.
         bool modernStart();
         void setModernStart(bool on);
+        // Quick saves (R-AE builds, sc3_rae.cpp): the memory card's messages that only tell (checking, loading, saving)
+        // not shown, not waited on, their sounds not played, a "Please wait" box of the port's instead; its questions and
+        // errors as the game has them. Off by default (SC3_QUICK_SAVES=1, or the Game tab).
+        bool quickSaves();
+        void setQuickSaves(bool on);
     }
     void statsLine(const char *format, ...) __attribute__((format(printf, 1, 2)));
     // Where the port shows a short line over the game: the window's (sc3_window.cpp), none headless.

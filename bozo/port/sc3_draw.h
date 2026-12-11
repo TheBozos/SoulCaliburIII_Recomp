@@ -111,6 +111,11 @@ namespace sc3
         void drawLate(bozo::render::Renderer &renderer);
         // A film playing: its words (subtitles) are put off to the frame's end, drawn over its picture.
         void setFilm(bool playing);
+        // Quick saves: the memory card message the game asks the text of (its id in the texts' block 0, where from):
+        // one that only tells hidden while its box is on screen.
+        void cardMessage(uint32_t id, uint32_t from);
+        // Quick saves: a memory card message that only tells hidden now (the "Please wait" box shown instead).
+        bool cardHiding();
         // ZBUF_2's ZMSK where the game's lists set it (0x13AB70), for the context 2 draws played after it; unmasked at a
         // frame's start, as 0x12DB20's set-up packet leaves it.
         void setSecondDepthMasked(bool masked);

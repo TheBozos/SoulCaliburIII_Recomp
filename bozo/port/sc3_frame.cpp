@@ -257,8 +257,55 @@ namespace sc3::frame
 
         void (*g_frameSound)(const uint8_t *rdram, uint32_t scene) = nullptr;
 
+        // The screen position setting (Options, display settings; PAL and R-AE: SCES-53312's addresses): a CRT's, the PC's
+        // picture is never cut at its edges. Its values held at 0: the page's own (floats at 0x50D730, X and Y in half
+        // lines, shown halved; the next two pairs are the interfaces' (top, bottom), left alone) and the display's
+        // (0x46E8C8, twice). Its line of help in the game's own words saying so, in place of "Set the screen position." (the
+        // display settings' texts, block 3 of the table at 0x4B7DC0, its lines 62 and 179; written in their own room, a
+        // shorter line when the language's would not fit).
+        void screenPosition(uint8_t *rdram)
+        {
+            if (addr::Scene != 0x004F3808u)
+                return;
+            for (const uint32_t at : {0x0050D730u, 0x0050D734u})
+                if (get<uint32_t>(rdram, at) != 0u)
+                    put<uint32_t>(rdram, at, 0u);
+            for (const uint32_t at : {0x0046E8C8u, 0x0046E8CCu, 0x0046E9D8u, 0x0046E9DCu})
+                if (get<int32_t>(rdram, at) != 0)
+                    put<int32_t>(rdram, at, 0);
+            const uint32_t block = get<uint32_t>(rdram, 0x004B7DCCu);
+            if (block < 0x00100000u || block + 0x2000u > 0x02000000u || get<uint32_t>(rdram, block + 4u) != 252u)
+                return;
+            // The game's language (SC3_LANGUAGE, the European disc's), English when unset.
+            static const std::string code = [] {
+                const char *language = std::getenv("SC3_LANGUAGE");
+                return std::string(language ? language : "");
+            }();
+            // Latin-1, as the game's texts.
+            const char *full = code == "fr"   ? "D\xe9sactiv\xe9 sur PC (TV \xe0 tube)."
+                               : code == "de" ? "Am PC deaktiviert (R\xf6hren-TV)."
+                               : code == "es" ? "Desactivado en PC (TV CRT)."
+                               : code == "it" ? "Disattivato su PC (TV CRT)."
+                                              : "Disabled on PC (CRT TVs).";
+            const char *brief = code == "fr" ? "Inactif sur PC." : code == "de" ? "Am PC aus." : code == "es" ? "Inactivo en PC."
+                                : code == "it" ? "Inattivo su PC." : "Off on PC.";
+            const uint32_t strings = block + 8u + 252u * 4u;
+            for (const uint32_t index : {62u, 179u})
+            {
+                const uint32_t line = strings + get<uint32_t>(rdram, block + 8u + index * 4u);
+                const uint32_t next = strings + get<uint32_t>(rdram, block + 8u + (index + 1u) * 4u);
+                if (line >= next || next - line > 128u || next + 4u > 0x02000000u)
+                    continue;
+                const size_t room = next - line - 1u; // its letters, its 0 after
+                const char *text = std::strlen(full) <= room ? full : std::strlen(brief) <= room ? brief : nullptr;
+                if (text != nullptr && std::memcmp(rdram + line, text, std::strlen(text) + 1u) != 0)
+                    std::memcpy(rdram + line, text, std::strlen(text) + 1u);
+            }
+        }
+
         void endOfFrame(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
+            screenPosition(rdram);
             if (g_frameSound != nullptr)
                 g_frameSound(rdram, get<uint32_t>(rdram, addr::Scene));
             traceScene(rdram);
