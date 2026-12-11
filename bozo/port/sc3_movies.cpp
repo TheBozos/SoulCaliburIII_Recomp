@@ -90,52 +90,43 @@ namespace sc3::movies
             std::vector<uint8_t> rgba;
         };
 
-        // The full-screen film's black bands: the rows dark in every picture shown since the film began (an all-dark
-        // picture, a fade, tells nothing). With the game's 16:9 setting on, the film is shown without them, enlarged in
-        // proportion about its centre, its sides cut (which also hides the shaking columns at the left edge of the films'
-        // pictures); in 4:3 it keeps them.
+        // The full-screen film's black bands, each film's own, measured once in its pictures (the disc's films, and a
+        // pack's at 1440 x 1080, alike: parts of the height): the rows lit in any of its pictures. Not found as it plays
+        // (taken from the rows lit so far, a film lighting up from black, the opening film and the Chronicles of the
+        // Sword's 8 seconds in, was cut to its lit part, then shown whole: a zoom in and out). The film is shown without
+        // them in 16:9, enlarged in proportion about its centre, its sides cut (which also hides the shaking columns at the
+        // left edge of the films' pictures); in 4:3 it keeps them.
         struct FilmBands
         {
-            uint32_t width = 0, height = 0, top = 0, bottom = 0; // bottom: past the last lit row
-            bool lit = false;
+            float top = 0.0f, bottom = 1.0f; // parts of the height: the lit rows
 
-            void see(const std::vector<uint32_t> &rgba, uint32_t w, uint32_t h)
+            void film(uint32_t file)
             {
-                if (w != width || h != height)
-                    *this = FilmBands{}, width = w, height = h;
-                if (rgba.size() < static_cast<size_t>(w) * h)
-                    return;
-                const auto rowLit = [&](uint32_t y)
-                {
-                    const uint32_t *row = rgba.data() + static_cast<size_t>(y) * w;
-                    for (uint32_t x = 0; x < w; ++x)
-                        if ((row[x] & 0xFFu) > 40u || ((row[x] >> 8) & 0xFFu) > 40u || ((row[x] >> 16) & 0xFFu) > 40u)
-                            return true;
-                    return false;
-                };
-                uint32_t first = 0;
-                while (first < h && !rowLit(first))
-                    ++first;
-                if (first == h)
-                    return;
-                uint32_t end = h;
-                while (end > first && !rowLit(end - 1u))
-                    --end;
-                if (!lit)
-                    top = first, bottom = end, lit = true;
-                else
-                    top = std::min(top, first), bottom = std::max(bottom, end);
+                struct Bands { uint32_t file; float top, bottom; };
+                // Rows of 270 (measured at 360 x 270): 00 the opening film (a dark strip at its foot), 01 and 04 a dark
+                // row or three at the top and foot, 02 a black frame round it (15 rows, 16 columns); the others lit to
+                // their edges.
+                static constexpr Bands kBands[] = {{0u, 0.0f, 263.0f}, {1u, 3.0f, 267.0f}, {2u, 15.0f, 254.0f}, {4u, 3.0f, 267.0f}};
+                top = 0.0f, bottom = 1.0f;
+                for (const Bands &b : kBands)
+                    if (b.file == file)
+                        top = b.top / 270.0f, bottom = b.bottom / 270.0f;
             }
 
-            // u0 v0 u1 v1; only bands of at most 15 % in all are left out (a title lit in a strip stays whole).
+            // u0 v0 u1 v1. A little more left out on every side, about the centre (kEdge of the height above and below,
+            // the width in proportion): the films' darker first and last rows showed as thin black lines at the top and
+            // bottom.
             void view(float out[4], bool wide) const
             {
+                constexpr float kEdge = 0.012f;
+                // In 4:3, the whole picture, its bands kept (as the PS2 shows it).
                 out[0] = 0.0f, out[1] = 0.0f, out[2] = 1.0f, out[3] = 1.0f;
-                if (!wide || !lit || bottom <= top || height == 0u || static_cast<float>(bottom - top) < static_cast<float>(height) * 0.85f)
+                if (!wide)
                     return;
-                out[1] = static_cast<float>(top) / static_cast<float>(height);
-                out[3] = static_cast<float>(bottom) / static_cast<float>(height);
-                const float half = 0.5f * (out[3] - out[1]);
+                out[1] = top, out[3] = bottom;
+                const float middle = 0.5f * (out[1] + out[3]), half = 0.5f * (out[3] - out[1]) * (1.0f - 2.0f * kEdge);
+                out[1] = middle - half;
+                out[3] = middle + half;
                 out[0] = 0.5f - half;
                 out[2] = 0.5f + half;
             }
@@ -145,6 +136,9 @@ namespace sc3::movies
         // Where the game last placed the film (0x217458's GS rectangle) and its 16:9 setting then.
         float g_filmRect[4] = {1728.0f, 1824.0f, 2368.0f, 2272.0f};
         bool g_filmWide = false;
+        // The game's 16:9 setting for the film's view: as the game last placed a film, or now (a film it does not place:
+        // the Chronicles of the Sword's, its view was left at 4:3, the bands and darker edges shown).
+        bool filmWide() { return g_filmWide || twoD::screenWide(); }
 
         class SfdPlayer
         {
@@ -355,8 +349,8 @@ namespace sc3::movies
                 float view[4], rect[4];
                 {
                     std::lock_guard<std::mutex> lock(g_filmMutex);
-                    g_film.see(picture->rgba, picture->width, picture->height);
-                    g_film.view(view, g_filmWide);
+                    g_film.film(m_file);
+                    g_film.view(view, filmWide());
                     std::copy(g_filmRect, g_filmRect + 4, rect);
                 }
                 const float width = (rect[2] - rect[0]) / (view[2] - view[0]), height = (rect[3] - rect[1]) / (view[3] - view[1]);
@@ -849,7 +843,7 @@ namespace sc3::movies
         view[0] = 0.0f, view[1] = 0.0f, view[2] = 1.0f, view[3] = 1.0f;
 #ifdef SC3_HAVE_FFMPEG
         std::lock_guard<std::mutex> lock(g_filmMutex);
-        g_film.view(view, g_filmWide);
+        g_film.view(view, filmWide());
 #endif
     }
 

@@ -402,6 +402,21 @@ namespace sc3::ot
             film = lastFilm;
         else
             lastFilm.reset();
+        // A full-screen film the game never places (the Chronicles of the Sword's: only the window's backdrop showed them,
+        // the frame over it from frame to frame: they blinked black, their subtitles under it): drawn in the frame all the
+        // same, over the whole screen, until it ends. One the game placed: until it stops placing it (a skip, its end: the
+        // player may still be on).
+        static bool placed = false;
+        if (!film)
+            placed = false;
+        else if (sinceMovie == 0)
+            placed = true;
+        const float *filmRect = lastRect;
+        static const float kWholeScreen[4] = {1728.0f, 1824.0f, 2368.0f, 2272.0f};
+        if (film && !placed)
+            filmRect = kWholeScreen;
+        else if (sinceMovie > kMovieGap)
+            film.reset(), lastFilm.reset();
         // While the film's backdrop shows, the frame is not the whole picture: the window shows the game's frames as they
         // come, not made up between two of them (the frame-rate setting's smoothing mixed two pictures of the film).
         if (s.presentsAlone != !film)
@@ -409,9 +424,8 @@ namespace sc3::ot
             s.presentsAlone = !film;
             renderer.setPresentsAlone(s.presentsAlone);
         }
-        if (sinceMovie > kMovieGap)
-            film.reset(), lastFilm.reset();
         frame.movie = false;
+        // The film's words (its subtitles) over the film's picture, placed by the game or not.
         draw::setFilm(film != nullptr);
         // What the frame put off to its end (the gallery's help band; a film's subtitles: over the film's picture, below).
         if (!film)
@@ -423,7 +437,7 @@ namespace sc3::ot
         const bool filmShown = film != nullptr;
         if (film)
         {
-            drawPicture(renderer, lastRect, std::move(film));
+            drawPicture(renderer, filmRect, std::move(film));
             draw::drawLate(renderer);
         }
         if (frame.displayCopy)
