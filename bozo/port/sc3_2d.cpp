@@ -699,10 +699,23 @@ namespace sc3
         // The image a fade's snapshot is kept in (an auxiliary image keeps its pixels until a later frame draws into it).
         constexpr uint8_t kSnapshot = 9u;
 
+        constexpr uint32_t kFrameCopyPage = 0x1180u;
         // A CT32 / CT24 page at TBP 0 (the frame) or 0x2C40 (the glow's half picture, FBP 0x162): what the game drew there.
         bool framePage(Page &out)
         {
             const uint32_t tbp = static_cast<uint32_t>(out.tex0 & 0x3FFFu), psm = static_cast<uint32_t>((out.tex0 >> 20) & 0x3Fu);
+            // The page right after the frame (0x1180: the frame's 640 x 448 CT32 is 0x1180 blocks), read CT16 640 wide: the
+            // frame as the game copied it there (a local copy the window does not make) for the knock-out's shock wave (rings
+            // drawn over the fight, about the blow, from it pulled out of shape): the frame so far, as at TBP 0. Left out
+            // for want of it, the wave never showed.
+            if (tbp == kFrameCopyPage && psm == 2u && ((out.tex0 >> 14) & 0x3Fu) == 10u)
+            {
+                out.frameSource = 0;
+                out.sourceWidth = 640u;
+                out.sourceHeight = 448u;
+                ++g_state.frameTextures;
+                return true;
+            }
             if (psm > 1u || (tbp != 0u && tbp != kGlowPage))
                 return false;
             // 0x2C40 read 640 wide (TBW 10, u 0..640, v 0..448): not the glow's half picture but a whole frame the game kept

@@ -262,7 +262,9 @@ namespace sc3::draw
         if (m.textured && !gs.texture)
         {
             m.textureFunction = static_cast<Material::TextureFunction>(gs.tex0.tfx);
-            m.textureAlpha = gs.tex0.tcc != 0u && gs.tex0.psm != 1u;
+            // Not CT16's (the knock-out's shock wave reads the frame as the game's 16-bit copy: its alpha bit, set, read as
+            // TEXA's 0x80, full; the window's frame keeps another alpha, low: the wave came out faint).
+            m.textureAlpha = gs.tex0.tcc != 0u && gs.tex0.psm != 1u && gs.tex0.psm != 2u;
             m.nearest = ((gs.tex1 >> 5) & 1u) == 0u;
             m.clampU = m.clampV = true;
             m.tex0 = 0u;
