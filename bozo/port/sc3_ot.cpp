@@ -4,6 +4,7 @@
 // points (0x10F9D0), so a segment of the GIF list and its VIF1 counterpart are drawn together, the uploads and 2D of the
 // GIF side first. No chain is built or read: the rewritten builders and hooks append here what the game would have linked.
 #include "sc3_draw.h"
+#include "sc3_wide.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -413,6 +414,18 @@ namespace sc3::ot
             film.reset(), lastFilm.reset();
         frame.movie = false;
         draw::setFilm(film != nullptr);
+        // The Modern interface's title band follows the screen's fade: the display's fade to black, and how much of the
+        // picture shows (its brightness, the scene's own fade).
+        if (const uint32_t display = word(rdram, addr::Display); display != 0u && display < 0x2000000u)
+        {
+            float fade = 0.0f, bright = 0.0f, sceneFade = 0.0f;
+            const uint32_t bits = word(rdram, display + 0xE0u), brightBits = word(rdram, display + 0x54u),
+                           sceneBits = word(rdram, addr::Scene + 0x54u);
+            std::memcpy(&fade, &bits, 4u), std::memcpy(&bright, &brightBits, 4u), std::memcpy(&sceneFade, &sceneBits, 4u);
+            const auto unit = [](float v) { return v == v ? std::clamp(v, 0.0f, 1.0f) : 1.0f; };
+            draw::wide::setScreenFade(unit(fade));
+            draw::wide::setScreenShown(unit(bright) * unit(sceneFade) * (1.0f - unit(fade)));
+        }
         // What the frame put off to its end (the gallery's help band; a film's subtitles: over the film's picture, below).
         if (!film)
             draw::drawLate(renderer);

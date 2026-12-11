@@ -1,6 +1,7 @@
 // A rewritten builder's GS draw in the Renderer's terms: the registers it computed become a Material, its sprites and lines
 // triangles.
 #include "sc3_draw.h"
+#include "sc3_wide.h"
 #include "sc3_port.h"
 #include "sc3_texture_dump.h"
 
@@ -85,8 +86,17 @@ namespace sc3::draw
         // The GS fills the pixels whose integer coordinate lies in [x0, x1); the Renderer centres pixel i on it (i - 0.5 to i + 0.5).
         float coveredEdge(float edge) { return std::ceil(edge) - 0.5f; }
 
+        // g_exactEdges (the controller buttons in the Modern interface, setExactEdges): the edge where the rules put it, not
+        // moved to the next whole pixel (made smaller, a button's edge fell between pixels: moved, its ring was cut).
+        bool g_exactEdges = false;
         void toCoveredEdges(float &a, float &b, float &ta, float &tb)
         {
+            if (g_exactEdges)
+            {
+                // Moved as the pixel centres are, its texels with it (read as the rules left them).
+                a -= 0.5f, b -= 0.5f;
+                return;
+            }
             const float a1 = coveredEdge(a), b1 = coveredEdge(b);
             if (a != b)
             {
@@ -363,16 +373,10 @@ namespace sc3::draw
                          ((((((v.rgba >> 16) & 0xFFu) + 1u) >> 1) & 0xFFu) << 16);
     }
 
+    void setExactEdges(bool exact) { g_exactEdges = exact; }
+
     namespace
     {
-        struct KeyedBatch
-        {
-            Material material;
-            std::vector<Vertex> vertices;
-            std::shared_ptr<const bozo::render::Texture> texture;
-            bool secondDepth = false;
-            bool late = false; // drawn after the whole frame (drawLate)
-        };
         std::map<uint64_t, std::vector<KeyedBatch>> g_keyed;
         // The late batches of the frame being drawn, met in its ordering table (the gallery's help band, see drawKeyed).
         std::vector<KeyedBatch> g_late;
@@ -389,81 +393,32 @@ namespace sc3::draw
     }
 
     void setSecondDepthMasked(bool masked) { g_secondDepthMasked = masked; }
-
-    // sc3_wide.cpp: the 16:9 rules.
-    void wideFrame();
-    void dumpDraw(const GsMaterial &material, const GsVertex *vertices, uint32_t count);
-    bool wideDraw(const GsMaterial &material, GsMaterial &gs, const GsVertex *&vertices, uint32_t count);
+    bool secondDepthOf(const GsMaterial &gs) { return gs.prim.ctxt && writesDepth(gs.testFromTarget ? kTest2 : gs.test); }
+    void keyedPush(uint64_t key, KeyedBatch &&batch) { g_keyed[key].push_back(std::move(batch)); }
+    void keyedTouch(uint64_t key) { g_keyed[key]; }
+    void latePush(const KeyedBatch &batch) { g_late.push_back(batch); }
 
     void frameStart()
     {
         g_secondDepthMasked = false;
-        wideFrame();
+        wide::wideFrame();
     }
 
+    // The draw's batches: the 16:9 2D's rules and looks applied (sc3_wide.cpp).
     void drawKeyed(uint64_t key, const GsMaterial &material, const GsVertex *vertices, uint32_t count)
     {
-        if (material.dropped)
-        {
-            g_keyed[key];
-            return;
-        }
-        KeyedBatch batch;
-        GsMaterial gs = material;
-        // A context 2 draw where the game moved context 2's XYOFFSET (the weapon effects' panel at the character select,
-        // laid out about its own origin): moved as the GS would, its coordinates minus that offset against the frame's
-        // origin (the renderer draws all in context 1's frame: the panel came out 160 pixels right and 94 down, centred on
-        // the screen, and the effect icons under the weapon's name sank behind the wall). The context is the game's: the 2D
-        // builders' GIF tags set PRIM's CTXT (0x256 the labels and icons, 0x246 the quads, 0x24C the triangles, the strips'
-        // and objects' their own), and the GS moves such a draw whatever its Q.
-        static std::vector<GsVertex> moved;
-        if (material.prim.ctxt && material.frameSource < 0)
-        {
-            float dx = 0.0f, dy = 0.0f;
-            twoD::contextOffset(dx, dy);
-            if (dx != 0.0f || dy != 0.0f)
-            {
-                moved.assign(vertices, vertices + count);
-                for (GsVertex &v : moved)
-                    v.x -= dx, v.y -= dy;
-                vertices = moved.data();
-            }
-        }
-        // 16:9, the character select's 2D in context 1 where the game moved the origin (ScreenOffset with 0x4000: the weapon
-        // select, its weapon moved left): moved with it, as the GS would (a weapon's effects, its feathers, sparks and
-        // trails, stayed in the middle, away from their weapon).
-        if (!material.prim.ctxt && !material.sceneSpace && material.frameSource < 0 && twoD::scene() == 0xBu && twoD::screenWide())
-        {
-            float ox = 0.0f, oy = 0.0f;
-            meshes::gifOffset(ox, oy);
-            if (ox != 0.0f || oy != 0.0f)
-            {
-                moved.assign(vertices, vertices + count);
-                for (GsVertex &v : moved)
-                    v.x += ox, v.y += oy;
-                vertices = moved.data();
-            }
-        }
-        dumpDraw(material, vertices, count);
-        // 16:9 (sc3_wide.cpp): the 2D's rules, and whether it is drawn after the frame (drawLate).
-        bool late = wideDraw(material, gs, vertices, count);
-        // While a film plays, the words (its subtitles): drawn after the film's picture (drawLate), which the window puts
-        // over the frame (the film shook otherwise): they were under it, unseen.
-        if (g_film && material.texture && material.frameSource < 0 &&
-            ((material.texture->key >> 32) == 0x001340efull || (material.texture->key >> 32) == 0x000020dfull))
-            late = true;
-        toRenderer(gs, vertices, count, batch.material, batch.vertices);
-        batch.texture = gs.texture;
-        batch.secondDepth = gs.prim.ctxt && writesDepth(gs.testFromTarget ? kTest2 : gs.test);
-        if (late)
-            batch.secondDepth = false, batch.late = true;
-        g_keyed[key].push_back(std::move(batch));
+        wide::keyed(key, material, vertices, count);
     }
 
-    void setFilm(bool playing) { g_film = playing; }
+    void setFilm(bool playing)
+    {
+        g_film = playing;
+        wide::setFilm(playing);
+    }
 
     void drawLate(bozo::render::Renderer &renderer)
     {
+        wide::lateStart();
         // The band first, then its words and buttons over it; with no depth test (a film's picture under them left a
         // depth some of a subtitle's letters failed against: they flickered).
         for (const bool textured : {false, true})
@@ -504,6 +459,11 @@ namespace sc3::draw
                     g_late.push_back(b);
                 else if (!b.vertices.empty())
                 {
+                    if (b.whenDrawn)
+                    {
+                        b.whenDrawn(b.vertices);
+                        b.whenDrawn = nullptr;
+                    }
                     if (b.secondDepth)
                         b.material.depthWrite = !g_secondDepthMasked;
                     if (b.texture)

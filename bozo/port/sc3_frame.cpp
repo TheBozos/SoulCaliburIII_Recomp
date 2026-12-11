@@ -3,6 +3,7 @@
 // linked or sent, and the frame ends in the main loop's Timer 3 wait.
 #include "sc3_port.h"
 #include "sc3_draw.h"
+#include "sc3_wide.h"
 
 #include "bozo/app/frame_pacer.h"
 #include "bozo/libs/libraries.h"
@@ -257,8 +258,28 @@ namespace sc3::frame
 
         void (*g_frameSound)(const uint8_t *rdram, uint32_t scene) = nullptr;
 
+        // START pressed by player 1 or 2 (from up to down): told to the Modern interface (the band under APPUYEZ ... START,
+        // cut at once).
+        void startPresses(PS2Runtime *runtime)
+        {
+            bozo::libs::Libraries &libraries = bozo::port::libraries(runtime);
+            if (libraries.pad.input == nullptr)
+                return;
+            static bool before[2] = {};
+            for (int player = 0; player < 2; ++player)
+            {
+                bozo::libs::PadInputState state;
+                libraries.pad.input->read(libraries.framesEnded, player, state);
+                const bool down = (state.buttons & bozo::libs::kPadStart) != 0u;
+                if (down && !before[player])
+                    draw::wide::startPressed();
+                before[player] = down;
+            }
+        }
+
         void endOfFrame(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
+            startPresses(runtime);
             if (g_frameSound != nullptr)
                 g_frameSound(rdram, get<uint32_t>(rdram, addr::Scene));
             traceScene(rdram);
