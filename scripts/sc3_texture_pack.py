@@ -460,6 +460,33 @@ def mip_levels(tex0, tex1, miptbp1, w, h):
     return out
 
 
+def extra_textures():
+    """(TEX0, width, height) the game draws from uploads no material of the uploading model selects (another model's
+    parts: Character Creation's items, the character select's and the fights' pieces), noted by the port's detectors
+    ([sc3:missing] 3d) and kept in scripts/sc3_texture_extra.txt: looked for in every list that writes their first
+    texel block (and CLUT block)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sc3_texture_extra.txt')
+    out = set()
+    if os.path.isfile(path):
+        with open(path) as f:
+            for line in f:
+                parts = line.split('#')[0].split()
+                if len(parts) == 3:
+                    out.add((int(parts[0], 16) & TEX0_KEY_MASK, int(parts[1]), int(parts[2])))
+    return out
+
+
+EXTRA_TEXTURES = extra_textures()
+
+
+def written_there(gs, tex0):
+    """Whether a list's uploads wrote the first block of the texture's texels and, indexed, of its CLUT."""
+    psm = (tex0 >> 20) & 0x3F
+    if not gs.written[(tex0 & 0x3FFF) * 256]:
+        return False
+    return psm == PSM_CT32 or bool(gs.written[((tex0 >> 37) & 0x3FFF) * 256])
+
+
 def convert_model(d, report, rest=None):
     """[(entries, textures, complete)] per CALL list of one model (its addresses are relative to its start), and per
     upload chain no list CALLs (the game CALLs those itself: animated textures), as a list of one entry at its start: entries are the CALL tags' offsets; textures (tex0, w, h, rgba,
@@ -492,7 +519,9 @@ def convert_model(d, report, rest=None):
             report.append('list %#x: %s' % (entries[0][0], e))
             continue
         textures, reads = [], []
-        for tex0, w, h in materials:
+        own = set(materials)
+        extra = sorted(t for t in EXTRA_TEXTURES if t not in own and written_there(gs, t[0]))
+        for tex0, w, h in materials + extra:
             try:
                 psm, texels, palette, touched, palette_src, texel_words = decode(gs, tex0, w, h)
             except Unsupported as e:

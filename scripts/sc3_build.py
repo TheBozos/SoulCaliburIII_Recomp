@@ -515,7 +515,7 @@ class Build:
                                 ('sc3_overrides_list.py', 'sc3_externals_all_transfers.py', 'sc3_region_map.py')])
         if step == 'packs':
             return fingerprint(prev('configure'),
-                               [file_stamp(os.path.join(ROOT, 'scripts', t)) for t in PACK_SCRIPTS + ('sc3_region_map.py',)],
+                               [file_stamp(os.path.join(ROOT, 'scripts', t)) for t in PACK_SCRIPTS + ('sc3_region_map.py', 'sc3_texture_extra.txt')],
                                file_stamp(os.path.join(ROOT, 'bozo', 'port', 'sc3_addresses.txt')),
                                tree_stamp(os.path.join(ENGINE, 'tools', 'native_pack'), ('.py',)))
         if step == 'compile':
