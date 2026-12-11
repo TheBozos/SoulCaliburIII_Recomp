@@ -81,6 +81,7 @@ namespace sc3::movies
         constexpr uint32_t kFullScreenWidth = 512u;
         constexpr uint64_t kBackdropKey = 0x5C3B4C4Bu;
         constexpr double kPictureTime = 1001.0 / 30000.0;
+        constexpr uint32_t kIntroSkipPictures = 45u; // 1.5 s: the intro film's opening black (modern start-up)
         constexpr uint32_t kSector = 2048u;
 
         struct Picture
@@ -173,6 +174,17 @@ namespace sc3::movies
                 m_size = entry[1];
                 m_file = file;
                 m_loop = loop;
+                // The modern start-up: the intro film (file 0) from 1.5 s in, its pictures and its sound alike, the first
+                // time it plays (its opening 1.5 s are black: one more black screen after the loading screen). Its later
+                // plays (the title screen's wait) from its start.
+                static bool introStarted = false;
+                if (file == 0u && !introStarted && loading::enabled())
+                {
+                    m_skipPictures = kIntroSkipPictures;
+                    m_skipSamples = static_cast<uint64_t>(kIntroSkipPictures) * kRate * 1001u / 30000u;
+                }
+                if (file == 0u)
+                    introStarted = true;
                 {
                     std::lock_guard<std::mutex> lock(g_filmMutex);
                     g_film = FilmBands{};
@@ -472,6 +484,12 @@ namespace sc3::movies
                 {
                     while (avcodec_receive_frame(video, frame) == 0)
                     {
+                        // The pictures left out at its start.
+                        if (m_skipPictures > 0u)
+                        {
+                            --m_skipPictures;
+                            continue;
+                        }
                         scaler = sws_getCachedContext(scaler, frame->width, frame->height, static_cast<AVPixelFormat>(frame->format), frame->width,
                                                       frame->height, AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
                         Picture out;
@@ -497,8 +515,17 @@ namespace sc3::movies
                         const int produced = swr_convert(resampler, planes, capacity, const_cast<const uint8_t **>(frame->extended_data), frame->nb_samples);
                         if (produced <= 0)
                             continue;
+                        // The sound left out at its start, as long as its pictures.
+                        int from = 0;
+                        if (m_skipSamples > 0u)
+                        {
+                            const uint64_t drop = std::min<uint64_t>(m_skipSamples, static_cast<uint64_t>(produced));
+                            m_skipSamples -= drop, from = static_cast<int>(drop);
+                        }
+                        if (from >= produced)
+                            continue;
                         std::lock_guard<std::mutex> lock(m_mutex);
-                        m_audio.insert(m_audio.end(), pcm.begin(), pcm.begin() + produced * 2);
+                        m_audio.insert(m_audio.end(), pcm.begin() + from * 2, pcm.begin() + produced * 2);
                     }
                 };
                 while (video && waitForRoom() && av_read_frame(format, packet) >= 0)
@@ -550,6 +577,8 @@ namespace sc3::movies
             std::mutex m_mutex;
             std::condition_variable m_wake;
             uint64_t m_base = 0, m_size = 0, m_position = 0, m_decoded = 0, m_ticks = 0, m_backdropVersion = 0;
+            uint32_t m_skipPictures = 0; // pictures left out at its start
+            uint64_t m_skipSamples = 0;  // and its sound's stereo samples
             double m_now = 0.0;
             std::deque<Picture> m_frames;
             std::deque<int16_t> m_audio;
