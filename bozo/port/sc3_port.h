@@ -146,7 +146,8 @@ namespace sc3
         void tick(PS2Runtime *runtime);
         // A smaller movie's current picture by Sofdec handle, for the 2D builders: RGBA rows (alpha 0x80 = 1.0), nothing copied while `known` is
         // its number.
-        bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number);
+        bool picture(PS2Runtime *runtime, uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height, uint32_t &number,
+                     uint32_t &scale);
         std::shared_ptr<const bozo::render::Texture> fullScreenPicture();
         bool fullScreenPlaying();
         // The part of the full-screen film shown, u0 v0 u1 v1 of its picture: with the game's 16:9 setting on, its black
@@ -197,6 +198,10 @@ namespace sc3
         // The start-up loading screen (sc3_loading.cpp), off by default; the game's first frame takes it for the run.
         bool modernStart();
         void setModernStart(bool on);
+        // The movie pack's HD movies (movie_pack/) played in place of the disc's (SC3_MOVIE_PACK=0: the disc's): from the
+        // next movie opened.
+        bool moviePack();
+        void setMoviePack(bool on);
     }
     void statsLine(const char *format, ...) __attribute__((format(printf, 1, 2)));
     // Where the port shows a short line over the game: the window's (sc3_window.cpp), none headless.

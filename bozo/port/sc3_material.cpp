@@ -285,14 +285,20 @@ namespace sc3::draw
         else if (m.textured)
         {
             const TexturePtr image = gs.texture;
-            const uint32_t width = image->width, height = image->height;
+            // A movie pack's picture counts `scale` texels for each of the game's: the window in the game's texels.
+            const uint32_t scale = twoD::movieScale(image->key);
+            const uint32_t width = image->width / scale, height = image->height / scale;
             const uint64_t clamp = gs.clamp;
             const Window u = windowOf(static_cast<uint32_t>(clamp & 3u), static_cast<uint32_t>((clamp >> 4) & 0x3FFu), static_cast<uint32_t>((clamp >> 14) & 0x3FFu), width);
             const Window v = windowOf(static_cast<uint32_t>((clamp >> 2) & 3u), static_cast<uint32_t>((clamp >> 24) & 0x3FFu), static_cast<uint32_t>((clamp >> 34) & 0x3FFu), height);
             m.textureFunction = static_cast<Material::TextureFunction>(gs.tex0.tfx);
             m.textureAlpha = gs.tex0.tcc != 0u;
             if (u.size != width || v.size != height)
-                gs.texture = windowImage(image, u, v, clamp);
+            {
+                Window us = u, vs = v;
+                us.first *= scale, us.size *= scale, vs.first *= scale, vs.size *= scale;
+                gs.texture = windowImage(image, us, vs, clamp);
+            }
             m.tex0 = gs.texture->key;
             if (width != 0u && height != 0u)
             {

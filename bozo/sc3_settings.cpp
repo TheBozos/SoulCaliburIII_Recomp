@@ -27,6 +27,7 @@ namespace sc3::settings
             bool thxFilm = false;
             bool wideStart = true;
             bool modernStart = false;
+            bool moviePack = true;
         };
         Saved g_saved;
         std::string g_status;
@@ -40,6 +41,7 @@ namespace sc3::settings
         constexpr const char *kWideZoom = "SC3_WIDE_ZOOM";
         constexpr const char *kWideStart = "SC3_WIDE_START";
         constexpr const char *kModernStart = "SC3_MODERN_START";
+        constexpr const char *kMoviePack = "SC3_MOVIE_PACK";
 
         std::filesystem::path configPath()
         {
@@ -102,6 +104,8 @@ namespace sc3::settings
                     parseOnOff(value, g_saved.wideStart);
                 else if (name == "modern_start")
                     parseOnOff(value, g_saved.modernStart);
+                else if (name == "movie_pack")
+                    parseOnOff(value, g_saved.moviePack);
             }
         }
 
@@ -114,7 +118,8 @@ namespace sc3::settings
             if (!file)
                 return false;
             file << "# Soulcalibur III's own settings (the Game tab of the settings window, F2, writes this file; SC3_NO_DEFLICKER,\n"
-                    "# SC3_MIPMAPS, SC3_PAL_DIALOG, SC3_THX_FILM, SC3_WIDE_START, SC3_WIDE_2D, SC3_WIDE_ZOOM and SC3_MODERN_START\n"
+                    "# SC3_MIPMAPS, SC3_PAL_DIALOG, SC3_THX_FILM, SC3_WIDE_START, SC3_WIDE_2D, SC3_WIDE_ZOOM, SC3_MODERN_START and\n"
+                    "# SC3_MOVIE_PACK\n"
                     "# override it). deflicker: on (the PS2's anti-flicker filter, each line blurred over three as for a TV) or off (a\n"
                     "# sharper picture). mipmaps: on (stage textures sampled with the game's own mip levels) or off (level 0 only).\n"
                     "# pal_dialog, the European disc only: on (its PAL50 / PAL60 question at boot) or off (PAL60 without asking).\n"
@@ -122,6 +127,7 @@ namespace sc3::settings
                     "# setting until a save is loaded) or off (its 4:3). wide_2d: on (the 2D at its own proportions in 16:9) or off\n"
                     "# (stretched). wide_zoom: on (the fights' 3D zoomed 1.1 in 16:9) or off.\n"
                     "# modern_start: on (with a save, the memory card's screens hidden under a loading screen) or off (the game's own).\n"
+                    "# movie_pack: on (the HD movies of movie_pack/, when there are some) or off (the disc's).\n"
                     "\n[sc3]\n"
                  << "deflicker = " << (g_saved.deflicker ? "on" : "off") << "\n"
                  << "mipmaps = " << (g_saved.mipmaps ? "on" : "off") << "\n"
@@ -130,7 +136,8 @@ namespace sc3::settings
                  << "wide_start = " << (g_saved.wideStart ? "on" : "off") << "\n"
                  << "wide_2d = " << (g_saved.wide2d ? "on" : "off") << "\n"
                  << "wide_zoom = " << (g_saved.wideZoom ? "on" : "off") << "\n"
-                 << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n";
+                 << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n"
+                 << "movie_pack = " << (g_saved.moviePack ? "on" : "off") << "\n";
             return static_cast<bool>(file);
         }
 
@@ -213,6 +220,10 @@ namespace sc3::settings
             option("Modern start-up", kModernStart, &options::modernStart, &options::setModernStart, &Saved::modernStart,
                    "With a save on the card, its checks hidden under a loading screen, the logos skipped at a press (applies at "
                    "the next launch). Off: the game's own start-up.");
+            ImGui::SeparatorText("Movies");
+            option("HD movies", kMoviePack, &options::moviePack, &options::setMoviePack, &Saved::moviePack,
+                   "The upscaled movies of the movie_pack folder (next to texture_pack), in place of the disc's (from the next "
+                   "movie). Off: the disc's.");
             if (!g_status.empty())
                 ImGui::TextDisabled("%s", g_status.c_str());
         }
@@ -237,6 +248,8 @@ namespace sc3::settings
             options::setWideStart(g_saved.wideStart);
         if (!environment(kModernStart))
             options::setModernStart(g_saved.modernStart);
+        if (!environment(kMoviePack))
+            options::setMoviePack(g_saved.moviePack);
         bozo::app::ui::registerTab("Game", &draw);
     }
 }

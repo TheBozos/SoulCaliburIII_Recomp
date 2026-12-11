@@ -191,10 +191,19 @@ namespace sc3
     namespace twoD
     {
         // A small movie's current picture by its player handle (RGBA rows, alpha 0x80 = 1.0, and its number; rgba left as it
-        // is while known is still that number): sc3_movies.cpp's decoder.
+        // is while known is still that number): sc3_movies.cpp's decoder. scale: the picture's size over the game's (the movie
+        // pack's picture, 4 for one 4 times as large each way; 1: the disc's).
         using MoviePicture = bool (*)(uint32_t handle, uint32_t known, std::vector<uint32_t> &rgba, uint32_t &width, uint32_t &height,
-                                      uint32_t &number);
+                                      uint32_t &number, uint32_t &scale);
         void setMoviePictures(MoviePicture pictures);
+        // A small movie's picture's texture key: kMovieKey, its scale from kMovieScaleShift, the player handle.
+        constexpr uint64_t kMovieKey = 1ull << 63;
+        constexpr uint32_t kMovieScaleShift = 56u;
+        // A texture's size over what the game's texture coordinates count in: a movie pack's picture's scale, else 1.
+        inline uint32_t movieScale(uint64_t key)
+        {
+            return (key & kMovieKey) != 0u ? std::max(1u, static_cast<uint32_t>((key >> kMovieScaleShift) & 0x7Fu)) : 1u;
+        }
         // The 2D draws this player's pictures from the decoder: they need not be written into the game's memory.
         bool drawsMovie(uint32_t handle);
         void frameDone();

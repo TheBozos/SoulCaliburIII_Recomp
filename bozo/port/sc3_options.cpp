@@ -43,6 +43,17 @@ namespace sc3::options
         }();
     }
 
+    namespace
+    {
+        std::atomic<bool> g_moviePack = []
+        {
+            const char *setting = std::getenv("SC3_MOVIE_PACK");
+            return !(setting && *setting == '0');
+        }();
+    }
+
+    bool moviePack() { return g_moviePack.load(std::memory_order_relaxed); }
+    void setMoviePack(bool on) { g_moviePack.store(on, std::memory_order_relaxed); }
     bool deflicker() { return g_deflicker.load(std::memory_order_relaxed); }
     void setDeflicker(bool on) { g_deflicker.store(on, std::memory_order_relaxed); }
     bool mipmaps() { return g_mipmaps.load(std::memory_order_relaxed); }

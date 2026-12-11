@@ -35,7 +35,6 @@ namespace sc3
     {
         using namespace sc3::draw;
         using namespace sc3::fp;
-        constexpr uint64_t kMovieKey = 1ull << 63;
         constexpr uint32_t kGlowPage = 0x2C40u;
         constexpr uint32_t kMovieSlots = 3u; // pictures a draw may still be waiting to use from the GS thread
         constexpr uint32_t kView2dMatrix = 0x460u, kView3dMatrix = 0x448u; // the view's matrix slots
@@ -665,17 +664,17 @@ namespace sc3
                 return nullptr;
             State::Movie &m = s.movies[handle];
             std::vector<uint32_t> rgba;
-            uint32_t width = 0, height = 0, number = 0;
-            if (!s.moviePictures(handle, m.number, rgba, width, height, number) || width == 0u || height == 0u)
+            uint32_t width = 0, height = 0, number = 0, scale = 1;
+            if (!s.moviePictures(handle, m.number, rgba, width, height, number, scale) || width == 0u || height == 0u)
                 return nullptr;
-            if (number != m.number || !m.picture)
+            if (number != m.number || !m.picture || movieScale(m.picture->key) != scale)
             {
                 m.number = number;
                 auto picture = std::make_shared<bozo::render::Texture>();
                 picture->width = width;
                 picture->height = height;
                 picture->rgba = std::move(rgba);
-                picture->key = kMovieKey | handle;
+                picture->key = kMovieKey | (static_cast<uint64_t>(std::clamp(scale, 1u, 8u)) << kMovieScaleShift) | handle;
                 picture->version = number;
                 m.picture = std::move(picture);
             }

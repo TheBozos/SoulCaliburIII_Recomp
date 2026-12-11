@@ -733,7 +733,7 @@ class Kit:
             'layout': {
                 'ucrt64': 'the toolchain: GCC, binutils, mingw-w64, winpthreads, CMake, Ninja (MSYS2 UCRT64 '
                           'packages, pruned)',
-                'ffmpeg': 'static FFmpeg for the movies (SFD: MPEG program stream, MPEG-1/2 video, ADX sound): '
+                'ffmpeg': 'static FFmpeg for the movies (SFD: MPEG program stream, MPEG-1/2 video, ADX sound; the HD pack\'s H.264 MP4): '
                           'avformat, avcodec, swresample, swscale, avutil',
                 'deps': '<name>-src FetchContent sources: sdl3 (SDL 3.4.20), imgui (Dear ImGui b1bcb12a)',
                 'python': 'Windows embeddable Python',
@@ -806,6 +806,8 @@ FFMPEG_CONFIGURE = [
     '--enable-decoder=mpeg1video', '--enable-decoder=mpeg2video', '--enable-decoder=adpcm_adx',
     '--enable-parser=mpegvideo', '--enable-parser=adx', '--enable-parser=ac3',
     '--enable-demuxer=mpegps', '--enable-demuxer=mpegvideo', '--enable-demuxer=adx', '--enable-demuxer=ac3',
+    # The HD pack's movies: H.264 in MP4 (FFmpeg's own decoder, LGPL, no outside library)
+    '--enable-decoder=h264', '--enable-parser=h264', '--enable-demuxer=mov',
     '--enable-w32threads', '--disable-x86asm',
 ]
 

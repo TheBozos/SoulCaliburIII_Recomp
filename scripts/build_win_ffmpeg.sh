@@ -12,6 +12,7 @@ src=$(realpath "$1"); mkdir -p "$2" "$3"; prefix=$(realpath "$3"); cd "$2"
   --enable-decoder=mpeg1video --enable-decoder=mpeg2video --enable-decoder=adpcm_adx \
   --enable-parser=mpegvideo --enable-parser=adx --enable-parser=ac3 \
   --enable-demuxer=mpegps --enable-demuxer=mpegvideo --enable-demuxer=adx --enable-demuxer=ac3 \
+  --enable-decoder=h264 --enable-parser=h264 --enable-demuxer=mov \
   --enable-w32threads --disable-x86asm
 make -j"$(nproc)"
 make install
