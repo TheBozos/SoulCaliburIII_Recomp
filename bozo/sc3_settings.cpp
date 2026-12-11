@@ -27,6 +27,7 @@ namespace sc3::settings
             bool thxFilm = false;
             bool wideStart = true;
             bool modernStart = false;
+            bool quickSaves = false;
         };
         Saved g_saved;
         std::string g_status;
@@ -40,6 +41,8 @@ namespace sc3::settings
         constexpr const char *kWideZoom = "SC3_WIDE_ZOOM";
         constexpr const char *kWideStart = "SC3_WIDE_START";
         constexpr const char *kModernStart = "SC3_MODERN_START";
+        constexpr const char *kQuickSaves = "SC3_QUICK_SAVES";
+        constexpr bool kRae = std::string_view(region::kSerial).find("RAE") != std::string_view::npos;
 
         std::filesystem::path configPath()
         {
@@ -102,6 +105,8 @@ namespace sc3::settings
                     parseOnOff(value, g_saved.wideStart);
                 else if (name == "modern_start")
                     parseOnOff(value, g_saved.modernStart);
+                else if (name == "quick_saves")
+                    parseOnOff(value, g_saved.quickSaves);
             }
         }
 
@@ -122,6 +127,8 @@ namespace sc3::settings
                     "# setting until a save is loaded) or off (its 4:3). wide_2d: on (the 2D at its own proportions in 16:9) or off\n"
                     "# (stretched). wide_zoom: on (the fights' 3D zoomed 1.1 in 16:9) or off.\n"
                     "# modern_start: on (with a save, the memory card's screens hidden under a loading screen) or off (the game's own).\n"
+                    "# quick_saves, R-AE only (SC3_QUICK_SAVES overrides it): on (the memory card's messages that only tell not shown,\n"
+                    "# not waited on, silent) or off (the game's own).\n"
                     "\n[sc3]\n"
                  << "deflicker = " << (g_saved.deflicker ? "on" : "off") << "\n"
                  << "mipmaps = " << (g_saved.mipmaps ? "on" : "off") << "\n"
@@ -130,7 +137,8 @@ namespace sc3::settings
                  << "wide_start = " << (g_saved.wideStart ? "on" : "off") << "\n"
                  << "wide_2d = " << (g_saved.wide2d ? "on" : "off") << "\n"
                  << "wide_zoom = " << (g_saved.wideZoom ? "on" : "off") << "\n"
-                 << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n";
+                 << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n"
+                 << "quick_saves = " << (g_saved.quickSaves ? "on" : "off") << "\n";
             return static_cast<bool>(file);
         }
 
@@ -213,6 +221,14 @@ namespace sc3::settings
             option("Modern start-up", kModernStart, &options::modernStart, &options::setModernStart, &Saved::modernStart,
                    "With a save on the card, its checks hidden under a loading screen, the logos skipped at a press (applies at "
                    "the next launch). Off: the game's own start-up.");
+            if (kRae)
+            {
+                ImGui::SeparatorText("Memory card");
+                option("Quick saves", kQuickSaves, &options::quickSaves, &options::setQuickSaves, &Saved::quickSaves,
+                       "The memory card's messages that only tell (checking, loading, saving) not shown, their waits and sounds "
+                       "left out, a \"Please wait\" box instead (applies at once). Its questions and errors as the game has them. "
+                       "Off: the game's own.");
+            }
             if (!g_status.empty())
                 ImGui::TextDisabled("%s", g_status.c_str());
         }
@@ -237,6 +253,8 @@ namespace sc3::settings
             options::setWideStart(g_saved.wideStart);
         if (!environment(kModernStart))
             options::setModernStart(g_saved.modernStart);
+        if (!environment(kQuickSaves))
+            options::setQuickSaves(g_saved.quickSaves);
         bozo::app::ui::registerTab("Game", &draw);
     }
 }

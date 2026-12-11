@@ -380,6 +380,40 @@ namespace sc3::draw
         bool g_film = false;
         bool g_secondDepthMasked = false;
 
+        // Quick saves: a memory card message that only tells (cardMessage) on screen: its box (flat, at 16.19 M) and what
+        // is in it (its words, nearer) not drawn, as long as the box is drawn (its place this frame, the last).
+        struct CardBox
+        {
+            float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+            bool any() const { return x1 > x0; }
+        };
+        bool g_cardTelling = false;
+        uint64_t g_cardFrames = 0, g_cardBoxSeen = 0;
+        CardBox g_cardBoxNow, g_cardBoxBefore;
+
+        bool cardHidden(const GsMaterial &material, const GsVertex *vertices, uint32_t count)
+        {
+            if (!g_cardTelling || !options::quickSaves() || count == 0u || material.sceneSpace || material.frameSource >= 0)
+                return false;
+            float x0 = vertices[0].x, x1 = x0, y0 = vertices[0].y, y1 = y0;
+            uint32_t zBack = vertices[0].z, zFront = zBack;
+            for (uint32_t i = 1; i < count; ++i)
+            {
+                x0 = std::min(x0, vertices[i].x), x1 = std::max(x1, vertices[i].x), y0 = std::min(y0, vertices[i].y), y1 = std::max(y1, vertices[i].y);
+                zBack = std::min(zBack, vertices[i].z), zFront = std::max(zFront, vertices[i].z);
+            }
+            const bool box = material.texture == nullptr && zBack >= 16190000u && zFront < 16200000u;
+            const auto over = [&](const CardBox &b) { return b.any() && x0 < b.x1 + 4.0f && x1 > b.x0 - 4.0f && y0 < b.y1 + 4.0f && y1 > b.y0 - 4.0f; };
+            if (box)
+            {
+                g_cardBoxNow.x0 = std::min(g_cardBoxNow.x0, x0), g_cardBoxNow.x1 = std::max(g_cardBoxNow.x1, x1);
+                g_cardBoxNow.y0 = std::min(g_cardBoxNow.y0, y0), g_cardBoxNow.y1 = std::max(g_cardBoxNow.y1, y1);
+                g_cardBoxSeen = g_cardFrames;
+                return true;
+            }
+            return zBack >= 16190000u && (over(g_cardBoxNow) || over(g_cardBoxBefore));
+        }
+
         bool writesDepth(uint64_t test)
         {
             const uint32_t ate = static_cast<uint32_t>(test & 1u), atst = static_cast<uint32_t>((test >> 1) & 7u);
@@ -399,11 +433,16 @@ namespace sc3::draw
     {
         g_secondDepthMasked = false;
         wideFrame();
+        // Quick saves: the message's box seen in the last frames, else the message is over.
+        ++g_cardFrames;
+        g_cardBoxBefore = g_cardBoxNow, g_cardBoxNow = CardBox{};
+        if (g_cardTelling && g_cardFrames > g_cardBoxSeen + 2u)
+            g_cardTelling = false;
     }
 
     void drawKeyed(uint64_t key, const GsMaterial &material, const GsVertex *vertices, uint32_t count)
     {
-        if (material.dropped)
+        if (material.dropped || cardHidden(material, vertices, count))
         {
             g_keyed[key];
             return;
@@ -461,6 +500,22 @@ namespace sc3::draw
     }
 
     void setFilm(bool playing) { g_film = playing; }
+
+    void cardMessage(uint32_t id, uint32_t)
+    {
+        // The messages that only tell (checking, loading, saving, formatting, creating, and their ends): the message box
+        // hidden. Any other (a question, an error, a press asked for): shown. Asked for with every message, not telling
+        // what it is: the slot's title, Yes and No (a question asks for its own line besides).
+        constexpr uint32_t kTelling[] = {0x10u, 0x11u, 0x12u, 0x13u, 0x14u, 0x15u, 0x1Au, 0x1Bu, 0x1Cu, 0x1Du, 0x45u, 0x46u};
+        if (id == 0x34u || id == 0x35u || id == 0x02u || id == 0x27u || id == 0x28u)
+            return;
+        const bool telling = std::find(std::begin(kTelling), std::end(kTelling), id) != std::end(kTelling);
+        g_cardTelling = telling;
+        if (telling)
+            g_cardBoxSeen = g_cardFrames;
+    }
+
+    bool cardHiding() { return g_cardTelling && options::quickSaves(); }
 
     void drawLate(bozo::render::Renderer &renderer)
     {

@@ -41,6 +41,12 @@ namespace sc3::options
             const char *setting = std::getenv("SC3_MODERN_START");
             return setting && *setting != '\0' && *setting != '0';
         }();
+        // Quick saves (R-AE builds): off by default, the memory card's messages as the game has them.
+        std::atomic<bool> g_quickSaves = []
+        {
+            const char *setting = std::getenv("SC3_QUICK_SAVES");
+            return setting && *setting != '\0' && *setting != '0';
+        }();
     }
 
     bool deflicker() { return g_deflicker.load(std::memory_order_relaxed); }
@@ -55,4 +61,6 @@ namespace sc3::options
     void setWideStart(bool on) { g_wideStart.store(on, std::memory_order_relaxed); }
     bool modernStart() { return g_modernStart.load(std::memory_order_relaxed); }
     void setModernStart(bool on) { g_modernStart.store(on, std::memory_order_relaxed); }
+    bool quickSaves() { return g_quickSaves.load(std::memory_order_relaxed); }
+    void setQuickSaves(bool on) { g_quickSaves.store(on, std::memory_order_relaxed); }
 }
