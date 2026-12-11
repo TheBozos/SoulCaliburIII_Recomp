@@ -207,7 +207,9 @@ turn them on at launch (`sc3-headless` too). **The computer's fighters do nothin
 computer plays has its pad held released, so it stands without attacking or guarding. **Infinite health** and **One-hit
 KO** are by side of the fight, 1P and 2P (`SC3_INFINITE_HEALTH` and `SC3_ONE_HIT_KO`: `1`, `2` or `12`, any other
 value but `0` both): infinite health fills the bar again after each hit (a blow that empties it at once still ends the
-round); one-hit KO holds the bar at 1 of 240, so the first hit ends the round. A round won by Perfect with them:
+round); one-hit KO holds the bar at 1 of 240, so the first hit ends the round. **Send back** (`SC3_SEND_BACK`, by
+side too): that side cannot lose a round, its ring out is counted as the opponent's and a hit it takes knocks the
+opponent out. A round won by Perfect with them:
 `reference/cheats/perfect.sh` (reference/README.md).
 
 ### Saves, settings and logs
@@ -298,6 +300,7 @@ mid-run.
 | `SC3_NO_AI=1` | (Also the Cheats tab, F2, not saved.) The computer's fighters do nothing: their pad held released (the attract mode's demo fights too) |
 | `SC3_INFINITE_HEALTH=1\|2\|12` | (Also the Cheats tab.) That side's health filled again after each hit: `1` the 1P side, `2` the 2P side, `12` both |
 | `SC3_ONE_HIT_KO=1\|2\|12` | (Also the Cheats tab.) That side's health held at 1 of 240: the first hit it takes ends the round |
+| `SC3_SEND_BACK=1\|2\|12` | (Also the Cheats tab.) That side sends back what would end its round: its ring out is counted as the opponent's, a hit it takes knocks the opponent out |
 | `SC3_CHEATS_LOG=1` | Each fighter's health, as each frame end finds it, in the log whenever it changes in a fight (`[sc3:cheats]`) |
 | `SC3_WIDE_START=0` | The game starts in its 4:3 setting until a save is loaded (overrides `sc3.ini`'s `wide_start`; by default the console is set to 16:9) |
 | `SC3_WIDE_2D=0..1` | (Also the Game tab's "2D at its own proportions", F2, kept in `sc3.ini`.) In the game's 16:9 setting, the 2D (menus, the fight's bars, help lines) brought back towards its own proportions, screen by screen: `0` left stretched (default), `1` its 4:3 shape; full-screen pictures stay stretched. Nothing in 4:3 |

@@ -55,8 +55,11 @@ namespace sc3::settings
             ImGui::SeparatorText("By side");
             bySide("Infinite health", "SC3_INFINITE_HEALTH", &cheats::infiniteHealth, &cheats::setInfiniteHealth);
             bySide("One-hit KO", "SC3_ONE_HIT_KO", &cheats::oneHitKo, &cheats::setOneHitKo);
+            bySide("Send back", "SC3_SEND_BACK", &cheats::sendBack, &cheats::setSendBack);
             ImGui::TextDisabled("Infinite health: the bar filled again after each hit (a blow that empties it at once still "
-                                "ends the round). One-hit KO: the bar held at 1 of 240, the first hit ends the round.");
+                                "ends the round). One-hit KO: the bar held at 1 of 240, the first hit ends the round. Send back: "
+                                "that side cannot lose a round, a ring out of its own is counted as the opponent's and a hit it "
+                                "takes knocks the opponent out.");
             if (fight)
                 for (uint32_t side = 0; side < cheats::kSides; ++side)
                     ImGui::Text("%uP (%s): health %.0f of 240", side + 1, cheats::computerSide(side) ? "computer" : "pad",

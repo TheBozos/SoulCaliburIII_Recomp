@@ -174,6 +174,10 @@ namespace sc3
         // Those sides' health held at 1 of 240, the first hit ends the round (SC3_ONE_HIT_KO=1, 2 or 12).
         uint32_t oneHitKo();
         void setOneHitKo(uint32_t sides);
+        // Those sides send back what would end their round (SC3_SEND_BACK=1, 2 or 12): their ring out is made the
+        // opponent's, a hit they take knocks the opponent out (their bar filled again).
+        uint32_t sendBack();
+        void setSendBack(uint32_t sides);
         // As the last frame end found them: a side's health (< 0 outside a fight), whether the computer plays it.
         float health(uint32_t side);
         bool computerSide(uint32_t side);
