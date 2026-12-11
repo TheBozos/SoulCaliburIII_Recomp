@@ -1,0 +1,2 @@
+Made by scripts/sc3_buttons.py from Input Prompts by Kenney (www.kenney.nl), CC0 1.0 (public domain):
+http://creativecommons.org/publicdomain/zero/1.0/

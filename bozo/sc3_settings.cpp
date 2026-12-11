@@ -27,6 +27,8 @@ namespace sc3::settings
             bool thxFilm = false;
             bool wideStart = true;
             bool modernStart = false;
+            int buttons = 0; // buttons::Choice
+            bool buttonsFilled = false;
         };
         Saved g_saved;
         std::string g_status;
@@ -40,6 +42,8 @@ namespace sc3::settings
         constexpr const char *kWideZoom = "SC3_WIDE_ZOOM";
         constexpr const char *kWideStart = "SC3_WIDE_START";
         constexpr const char *kModernStart = "SC3_MODERN_START";
+        constexpr const char *kButtons = "SC3_BUTTONS";
+        constexpr const char *kButtonNames[] = {"auto", "playstation", "xbox", "switch", "game"};
 
         std::filesystem::path configPath()
         {
@@ -102,6 +106,14 @@ namespace sc3::settings
                     parseOnOff(value, g_saved.wideStart);
                 else if (name == "modern_start")
                     parseOnOff(value, g_saved.modernStart);
+                else if (name == "buttons_filled")
+                    parseOnOff(value, g_saved.buttonsFilled);
+                else if (name == "buttons")
+                {
+                    for (int i = 0; i < 5; ++i)
+                        if (value == kButtonNames[i])
+                            g_saved.buttons = i;
+                }
             }
         }
 
@@ -122,6 +134,9 @@ namespace sc3::settings
                     "# setting until a save is loaded) or off (its 4:3). wide_2d: on (the 2D at its own proportions in 16:9) or off\n"
                     "# (stretched). wide_zoom: on (the fights' 3D zoomed 1.1 in 16:9) or off.\n"
                     "# modern_start: on (with a save, the memory card's screens hidden under a loading screen) or off (the game's own).\n"
+                    "# buttons (SC3_BUTTONS overrides it): auto (the first controller's kind), playstation, xbox, switch or game (the\n"
+                    "# game's own). buttons_filled: on (PlayStation's and Xbox's face buttons in colour, the symbol cut out) or off\n"
+                    "# (dark, the symbol in colour).\n"
                     "\n[sc3]\n"
                  << "deflicker = " << (g_saved.deflicker ? "on" : "off") << "\n"
                  << "mipmaps = " << (g_saved.mipmaps ? "on" : "off") << "\n"
@@ -130,7 +145,9 @@ namespace sc3::settings
                  << "wide_start = " << (g_saved.wideStart ? "on" : "off") << "\n"
                  << "wide_2d = " << (g_saved.wide2d ? "on" : "off") << "\n"
                  << "wide_zoom = " << (g_saved.wideZoom ? "on" : "off") << "\n"
-                 << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n";
+                 << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n"
+                 << "buttons = " << kButtonNames[g_saved.buttons] << "\n"
+                 << "buttons_filled = " << (g_saved.buttonsFilled ? "on" : "off") << "\n";
             return static_cast<bool>(file);
         }
 
@@ -202,6 +219,29 @@ namespace sc3::settings
                 help("With the game's 16:9 setting, the fights' 3D zoomed in a little (1.1), the fighters brought back towards "
                      "the sides (applies at once).");
             }
+            ImGui::SeparatorText("Controller");
+            {
+                const char *names[] = {"Auto (the controller plugged in)", "PlayStation", "Xbox", "Nintendo Switch", "The game's own"};
+                int choice = static_cast<int>(buttons::choice());
+                if (ImGui::Combo("Buttons on screen", &choice, names, 5))
+                {
+                    buttons::setChoice(static_cast<buttons::Choice>(choice));
+                    g_saved.buttons = choice;
+                    saved();
+                }
+                launchValue(kButtons);
+                help("The buttons the game shows, in HD (applies at once). Auto: the first controller's kind, PlayStation's "
+                     "when it is none of the three.");
+                bool filledButtons = buttons::filled();
+                if (ImGui::Checkbox("Coloured buttons", &filledButtons))
+                {
+                    buttons::setFilled(filledButtons);
+                    g_saved.buttonsFilled = filledButtons;
+                    saved();
+                }
+                help("PlayStation's and Xbox's face buttons filled with their colour, the symbol cut out of them. Off: dark "
+                     "buttons, the symbol in colour, as on the controllers.");
+            }
             ImGui::SeparatorText("Boot");
             if (kEuropeanDisc)
                 option("PAL50 / PAL60 question", kPalDialog, &options::palDialog, &options::setPalDialog, &Saved::palDialog,
@@ -237,6 +277,9 @@ namespace sc3::settings
             options::setWideStart(g_saved.wideStart);
         if (!environment(kModernStart))
             options::setModernStart(g_saved.modernStart);
+        if (!environment(kButtons))
+            buttons::setChoice(static_cast<buttons::Choice>(g_saved.buttons));
+        buttons::setFilled(g_saved.buttonsFilled);
         bozo::app::ui::registerTab("Game", &draw);
     }
 }

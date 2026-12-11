@@ -25,6 +25,7 @@ mc1/
 *.wav
 *.png
 !docs/branding/*.png
+!bozo/buttons/*.png
 *.log
 runs/
 __pycache__/

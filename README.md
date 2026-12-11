@@ -289,6 +289,7 @@ mid-run.
 | `SC3_TEXTURE_EXPORT=1` | With `SC3_TEXTURE_DUMP`: every texture of the packs written at start, without playing (the 3D pack's in `3d/`, the 2D pack's pages in `2d/`) |
 | `SC3_SYMBOL_MAP`, `SC3_ISO` | The symbol map, the disc image |
 | `SC3_LANGUAGE=en\|fr\|de\|es\|it` | The European disc's language (the console setting it reads); English when unset |
+| `SC3_BUTTONS=auto\|playstation\|xbox\|switch\|game` | (Also the Game tab's "Buttons on screen", F2, kept in `sc3.ini`.) The controller's buttons on screen, in HD: the first controller's kind (`auto`, the default; PlayStation's when it is none of the three), one of the three, or the game's own (`game`) |
 | `SC3_NO_MOVIES=1` | Skip the one-shot movies (menu preview loops still play) |
 | `SC3_NO_DEFLICKER=1` | The anti-flicker filter off (overrides `sc3.ini`'s `deflicker`) |
 | `SC3_MIPMAPS=0` | Textures at level 0 only (overrides `sc3.ini`'s `mipmaps`; by default stage materials use the game's own mip levels) |
@@ -385,4 +386,5 @@ repository. Never commit or redistribute it.
   launcher and release pattern this port follows.
 - The earlier build used [PS2Recomp](https://github.com/ran-j/PS2Recomp) by ran-j and contributors, through
   [TheBozos/PS2Recomp](https://github.com/TheBozos/PS2Recomp).
+- The controller buttons (`SC3_BUTTONS`): [Input Prompts](https://kenney.nl/assets/input-prompts) by Kenney (CC0).
 - *Soulcalibur III* © Bandai Namco Entertainment, developed by Project Soul. This is an unofficial fan project, not affiliated with or endorsed by them.

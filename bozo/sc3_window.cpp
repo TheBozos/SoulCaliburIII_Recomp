@@ -167,6 +167,35 @@ namespace
     }
 }
 
+#include <SDL3/SDL.h>
+
+namespace
+{
+    // SC3_BUTTONS=auto: the first controller's kind, as SDL names it (sc3_buttons.cpp).
+    sc3::buttons::Kind padKind()
+    {
+        int count = 0;
+        SDL_JoystickID *pads = SDL_GetGamepads(&count);
+        SDL_GamepadType type = SDL_GAMEPAD_TYPE_UNKNOWN;
+        if (pads && count > 0)
+            type = SDL_GetGamepadTypeForID(pads[0]);
+        SDL_free(pads);
+        switch (type)
+        {
+        case SDL_GAMEPAD_TYPE_XBOX360:
+        case SDL_GAMEPAD_TYPE_XBOXONE:
+            return sc3::buttons::Kind::Xbox;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+            return sc3::buttons::Kind::Switch;
+        default:
+            return sc3::buttons::Kind::PlayStation;
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     bozo::app::Identity identity;
@@ -301,6 +330,8 @@ int main(int argc, char **argv)
         std::vector<uint32_t> words = loadingWords(width, height);
         sc3::loading::setText(std::move(words), width, height);
     }
+
+    sc3::buttons::setDetector(padKind);
     if (opt.iso.empty())
         opt.iso = sc3::findDiscImage(opt.elf);
     if (opt.iso.empty())

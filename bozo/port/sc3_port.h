@@ -137,6 +137,37 @@ namespace sc3
         void setCurtain(bool on);
         bool curtain();
     }
+    namespace buttons
+    {
+        enum class Kind : uint8_t
+        {
+            PlayStation = 0,
+            Xbox = 1,
+            Switch = 2
+        };
+        // The settings window's choice (Game tab, sc3.ini; SC3_BUTTONS at launch): Auto the first controller's kind, Game
+        // the game's own page. Any thread.
+        enum class Choice : uint8_t
+        {
+            Auto = 0,
+            PlayStation = 1,
+            Xbox = 2,
+            Switch = 3,
+            Game = 4
+        };
+        Choice choice();
+        void setChoice(Choice choice);
+        // PlayStation's and Xbox's face buttons filled with their colour, the symbol cut out (else dark, the symbol in colour).
+        bool filled();
+        void setFilled(bool on);
+        // The kind of the first controller plugged in (the window's, SDL's), for Auto.
+        void setDetector(Kind (*detect)());
+        // The button page to draw instead of the game's (null: the game's own), the controller's kind looked at again every second.
+        std::shared_ptr<const bozo::render::Texture> page();
+        // The font's 8 d-pads in the same kind (null: the game's own), in a row: all lit, up and down, left and right, up,
+        // down, left, right, none.
+        std::shared_ptr<const bozo::render::Texture> dpads();
+    }
     namespace textures { void install(Registry &runtime); void shutdown(); }
     namespace vu0 { void install(Registry &runtime); }
     namespace movies
