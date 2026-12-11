@@ -295,6 +295,7 @@ mid-run.
 | `SC3_PAL_DIALOG=1` | The European disc asks for PAL50 or PAL60 at boot (overrides `sc3.ini`'s `pal_dialog`; by default it starts in PAL60) |
 | `SC3_MODERN_START=1` | The start-up loading screen: with this game's save on the card, its memory card screens hidden under a spinner, the logos passed at a press once the game has loaded (overrides `sc3.ini`'s `modern_start`; by default the game's own start-up) |
 | `SC3_THX_FILM=1` | The THX film after the logos at start-up plays (overrides `sc3.ini`'s `thx_film`; by default it is left out) |
+| `SC3_MOVIE_VOLUME=0..100` | The movies' sound in percent (also the Game tab's "Movie volume", F2, kept in `sc3.ini` as `movie_volume`; 100 by default, as the game has it) |
 | `SC3_NO_AI=1` | (Also the Cheats tab, F2, not saved.) The computer's fighters do nothing: their pad held released (the attract mode's demo fights too) |
 | `SC3_INFINITE_HEALTH=1\|2\|12` | (Also the Cheats tab.) That side's health filled again after each hit: `1` the 1P side, `2` the 2P side, `12` both |
 | `SC3_ONE_HIT_KO=1\|2\|12` | (Also the Cheats tab.) That side's health held at 1 of 240: the first hit it takes ends the round |

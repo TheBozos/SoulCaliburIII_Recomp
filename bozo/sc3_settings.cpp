@@ -7,6 +7,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -27,6 +28,7 @@ namespace sc3::settings
             bool thxFilm = false;
             bool wideStart = true;
             bool modernStart = false;
+            int movieVolume = 100; // percent
         };
         Saved g_saved;
         std::string g_status;
@@ -40,6 +42,7 @@ namespace sc3::settings
         constexpr const char *kWideZoom = "SC3_WIDE_ZOOM";
         constexpr const char *kWideStart = "SC3_WIDE_START";
         constexpr const char *kModernStart = "SC3_MODERN_START";
+        constexpr const char *kMovieVolume = "SC3_MOVIE_VOLUME";
 
         std::filesystem::path configPath()
         {
@@ -102,6 +105,8 @@ namespace sc3::settings
                     parseOnOff(value, g_saved.wideStart);
                 else if (name == "modern_start")
                     parseOnOff(value, g_saved.modernStart);
+                else if (name == "movie_volume")
+                    g_saved.movieVolume = std::clamp(std::atoi(value.c_str()), 0, 100);
             }
         }
 
@@ -122,6 +127,7 @@ namespace sc3::settings
                     "# setting until a save is loaded) or off (its 4:3). wide_2d: on (the 2D at its own proportions in 16:9) or off\n"
                     "# (stretched). wide_zoom: on (the fights' 3D zoomed 1.1 in 16:9) or off.\n"
                     "# modern_start: on (with a save, the memory card's screens hidden under a loading screen) or off (the game's own).\n"
+                    "# movie_volume (SC3_MOVIE_VOLUME overrides it): the movies' sound, 0 to 100 (percent; 100 as the game has it).\n"
                     "\n[sc3]\n"
                  << "deflicker = " << (g_saved.deflicker ? "on" : "off") << "\n"
                  << "mipmaps = " << (g_saved.mipmaps ? "on" : "off") << "\n"
@@ -130,7 +136,8 @@ namespace sc3::settings
                  << "wide_start = " << (g_saved.wideStart ? "on" : "off") << "\n"
                  << "wide_2d = " << (g_saved.wide2d ? "on" : "off") << "\n"
                  << "wide_zoom = " << (g_saved.wideZoom ? "on" : "off") << "\n"
-                 << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n";
+                 << "modern_start = " << (g_saved.modernStart ? "on" : "off") << "\n"
+                 << "movie_volume = " << g_saved.movieVolume << "\n";
             return static_cast<bool>(file);
         }
 
@@ -202,6 +209,20 @@ namespace sc3::settings
                 help("With the game's 16:9 setting, the fights' 3D zoomed in a little (1.1), the fighters brought back towards "
                      "the sides (applies at once).");
             }
+            ImGui::SeparatorText("Sound");
+            {
+                int volume = options::movieVolume();
+                if (ImGui::SliderInt("Movie volume", &volume, 0, 100, "%d %%"))
+                {
+                    options::setMovieVolume(volume);
+                    g_saved.movieVolume = volume;
+                }
+                if (ImGui::IsItemDeactivatedAfterEdit())
+                    saved();
+                launchValue(kMovieVolume);
+                help("The movies' sound (the intro, the endings, the Chronicles'), against the rest of the game's (applies at "
+                     "once). 100: as the game has it.");
+            }
             ImGui::SeparatorText("Boot");
             if (kEuropeanDisc)
                 option("PAL50 / PAL60 question", kPalDialog, &options::palDialog, &options::setPalDialog, &Saved::palDialog,
@@ -237,6 +258,8 @@ namespace sc3::settings
             options::setWideStart(g_saved.wideStart);
         if (!environment(kModernStart))
             options::setModernStart(g_saved.modernStart);
+        if (!environment(kMovieVolume))
+            options::setMovieVolume(g_saved.movieVolume);
         bozo::app::ui::registerTab("Game", &draw);
     }
 }

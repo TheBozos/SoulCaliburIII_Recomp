@@ -222,8 +222,10 @@ namespace sc3::movies
                 if (!m_active)
                     return 0;
                 const size_t available = std::min(count, m_audio.size() / 2u);
+                // At the Game tab's volume for the movies (options::movieVolume, percent).
+                const int32_t volume = options::movieVolume();
                 for (size_t i = 0; i < available * 2u; ++i)
-                    out[i] += m_audio[i];
+                    out[i] += volume >= 100 ? m_audio[i] : m_audio[i] * volume / 100;
                 m_audio.erase(m_audio.begin(), m_audio.begin() + static_cast<std::ptrdiff_t>(available * 2u));
                 updateEndLocked();
                 m_wake.notify_all();

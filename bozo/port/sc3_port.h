@@ -197,6 +197,9 @@ namespace sc3
         // The start-up loading screen (sc3_loading.cpp), off by default; the game's first frame takes it for the run.
         bool modernStart();
         void setModernStart(bool on);
+        // The movies' sound volume in percent, 0 to 100 (SC3_MOVIE_VOLUME, else the Game tab's slider; 100 by default).
+        int movieVolume();
+        void setMovieVolume(int percent);
     }
     void statsLine(const char *format, ...) __attribute__((format(printf, 1, 2)));
     // Where the port shows a short line over the game: the window's (sc3_window.cpp), none headless.
