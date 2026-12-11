@@ -52,12 +52,14 @@ namespace sc3::audio
             if (g_rdram == nullptr || g_kept.empty() || data < g_rdram + kKeptFrom || data + bytes > g_rdram + kKeptTo)
                 return data;
             const uint8_t *kept = g_kept.data() + (data - g_rdram - kKeptFrom);
-            if (isAdpcm(data, bytes) || !isText(data, bytes) || !isAdpcm(kept, bytes))
+            // Whatever overwrote it (the victory lines' text, or other data: with Rock the Perfect still beeped, what was
+            // there not text): no longer sound while the copy is, and the copy not silence (zeros read as ADPCM too).
+            if (isAdpcm(data, bytes) || !isAdpcm(kept, bytes) || std::all_of(kept, kept + bytes, [](uint8_t b) { return b == 0u; }))
                 return data;
             static uint32_t told = 0;
-            if (told++ < 8u)
-                std::fprintf(stderr, "[sc3-audio] the clip at %#x (%u bytes) is no longer sound: sent as it was after the boot\n",
-                             static_cast<unsigned>(data - g_rdram), bytes);
+            if (told++ < 32u)
+                std::fprintf(stderr, "[sc3-audio] the clip at %#x (%u bytes) is no longer sound (%s): sent as it was after the boot\n",
+                             static_cast<unsigned>(data - g_rdram), bytes, isText(data, bytes) ? "text" : "other data");
             return kept;
         }
     }

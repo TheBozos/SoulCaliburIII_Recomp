@@ -379,6 +379,7 @@ namespace sc3::draw
         // A film playing (the last frame drawn showed one): its subtitles are drawn over it.
         bool g_film = false;
         bool g_secondDepthMasked = false;
+        uint64_t g_frames = 0; // frames started (frameStart)
 
         bool writesDepth(uint64_t test)
         {
@@ -398,6 +399,7 @@ namespace sc3::draw
     void frameStart()
     {
         g_secondDepthMasked = false;
+        ++g_frames;
         wideFrame();
     }
 
@@ -407,6 +409,53 @@ namespace sc3::draw
         {
             g_keyed[key];
             return;
+        }
+        // A screen wipe (black lines in bands of 22 lines, each band from its own place): within a band its lines come two
+        // by two, one under the other, touching; its last one alone, its band's foot a line short of the next band's top
+        // (the screen under it showed through as a thin line across the black: stripes). That line's pair made: with the
+        // next band's first line, a line under the lone one, from the leftmost end of the two to the middle length of the
+        // lines round it (to the furthest it stood out as one long dark line in each band).
+        static GsVertex wipeLast[2];
+        static float wipeLastY = 0.0f, wipeRecentRight[3] = {};
+        static int wipeAtY = 0;
+        static uint64_t wipeFrame = ~0ull;
+        static std::vector<GsVertex> wipeBoth;
+        if (!material.texture && material.prim.type == GS_PRIM_LINE && material.frameSource < 0 && !material.sceneSpace && count == 2u &&
+            (vertices[0].rgba & 0x00FFFFFFu) == 0u && (vertices[1].rgba & 0x00FFFFFFu) == 0u && std::fabs(vertices[0].y - vertices[1].y) < 0.01f)
+        {
+            const float y = vertices[0].y;
+            wipeBoth.clear();
+            if (wipeFrame != g_frames)
+                wipeFrame = g_frames, wipeAtY = 0, wipeRecentRight[0] = wipeRecentRight[1] = wipeRecentRight[2] = -1e9f;
+            if (wipeAtY > 0 && std::fabs(y - wipeLastY) < 1.0f)
+                ++wipeAtY;
+            else
+            {
+                if (wipeAtY == 1 && y - wipeLastY >= 1.5f && y - wipeLastY <= 3.0f)
+                {
+                    wipeBoth.assign(vertices, vertices + 2);
+                    GsVertex a = wipeLast[0], b = wipeLast[1];
+                    const float left = std::min({a.x, b.x, vertices[0].x, vertices[1].x});
+                    float ends[5] = {std::max(a.x, b.x), std::max(vertices[0].x, vertices[1].x), wipeRecentRight[0], wipeRecentRight[1],
+                                     wipeRecentRight[2]};
+                    std::sort(std::begin(ends), std::end(ends));
+                    const float right = std::max(ends[2], std::max(a.x, b.x));
+                    a.x = left, b.x = right;
+                    // A line and a half under it (the next band's top half a line lower than the lone line's pair would
+                    // be: a half-line hole was left): two lines, 1 and 1.5 under it.
+                    a.y += 1.0f, b.y += 1.0f;
+                    wipeBoth.push_back(a), wipeBoth.push_back(b);
+                    a.y += 0.5f, b.y += 0.5f;
+                    wipeBoth.push_back(a), wipeBoth.push_back(b);
+                }
+                wipeAtY = 1;
+            }
+            wipeLastY = y;
+            wipeLast[0] = vertices[0], wipeLast[1] = vertices[1];
+            wipeRecentRight[2] = wipeRecentRight[1], wipeRecentRight[1] = wipeRecentRight[0];
+            wipeRecentRight[0] = std::max(vertices[0].x, vertices[1].x);
+            if (!wipeBoth.empty())
+                vertices = wipeBoth.data(), count = static_cast<uint32_t>(wipeBoth.size());
         }
         KeyedBatch batch;
         GsMaterial gs = material;
